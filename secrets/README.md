@@ -64,6 +64,13 @@ export ANTHROPIC_API_KEY=...   # and/or OPENAI_API_KEY
 WITH_PROVIDERS=1 make seal-secrets
 ```
 
+For the cloud profile, commit and push
+`secrets/sealed/ai-gateway-llm-provider-keys.yaml` on the branch the cluster
+reads (`main` for `gitops-cloud/`, `homelab` for `gitops-homelab-cloud/`).
+Provider key environment variables are read at pod startup. After the
+SealedSecret syncs, run `make gateway-restart` (or
+`kubectl -n ai-gateway rollout restart deploy/litellm`) to load the new keys.
+
 **Rotation:** `make seal-secrets` keeps files that already exist, because a new
 Postgres password would no longer match the database on the PVC. `ROTATE=1 make
 seal-secrets` re-seals everything — delete the `ai-gateway` PVCs alongside.
