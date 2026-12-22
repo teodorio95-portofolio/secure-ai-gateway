@@ -13,6 +13,10 @@ networkPolicy:
   # allows are added on top as CiliumNetworkPolicies.
   enabled: true
 
+# -- `Never` for the local k3d flow (`make build-images` imports the images);
+# the cloud profile pulls the published GHCR images instead (values-cloud.yaml).
+imagePullPolicy: Never
+
 mcpServer:
   enabled: true
   # -- Local image (`make build-images`), never pulled from a registry.
