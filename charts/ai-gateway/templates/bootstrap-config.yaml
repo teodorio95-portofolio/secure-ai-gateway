@@ -1,0 +1,16 @@
+# Team and agent-key definitions for LiteLLM's bootstrap Job (rendered by the
+# upstream chart from values/litellm-bootstrap.yaml). They live here, not in
+# that values file, so a profile (values-cloud.yaml) can swap them without
+# copying the Job: Helm replaces lists wholesale.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-bootstrap-config
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "ai-gateway.labels" . | nindent 4 }}
+data:
+  teams.json: |
+    {{- .Values.teams | toPrettyJson | nindent 4 }}
+  agent.json: |
+    {{- .Values.agentKey | toPrettyJson | nindent 4 }}

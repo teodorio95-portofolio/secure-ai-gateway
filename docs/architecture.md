@@ -105,6 +105,14 @@ budget-exceeded path all work in a lab with zero paid keys.
 
 ### Teams, keys, budgets
 
+Teams and the agent key are values of `charts/ai-gateway` (`teams`,
+`agentKey`), rendered into the `litellm-bootstrap-config` ConfigMap; the Job's
+script stays in `values/litellm-bootstrap.yaml` and reads both from one
+projected volume. Splitting them lets a profile replace the team list without
+copying the Job (Helm replaces lists wholesale). The ConfigMap is in a
+different Application than the Job, so a team change applies on the next
+LiteLLM sync or right away with `make gateway-bootstrap`.
+
 The PostSync bootstrap Job (`values/litellm-bootstrap.yaml`) creates
 `team-payments` (budget $5 / 30 days, all aliases) and `team-support` ($1, no
 `default`), each with token and request rate limits, and registers the demo
@@ -119,7 +127,7 @@ the proxy image (Python is already there — no extra image to pull or allow).
 | LiteLLM | Postgres :5432 | its database |
 | LiteLLM | `ollama.ai-models` :11434 | the local model |
 | LiteLLM | kube-dns :53 via Cilium's DNS proxy | needed for `toFQDNs` |
-| LiteLLM | `api.anthropic.com`, `api.openai.com` :443 | paid providers, nothing else |
+| LiteLLM | `api.anthropic.com`, `api.openai.com` :443 | paid providers, nothing else (cloud profile: + `generativelanguage.googleapis.com`) |
 | bootstrap Job | LiteLLM :4000 | admin API |
 | Ollama | — | **no egress at all**, not even DNS |
 
@@ -139,6 +147,38 @@ also tries to fetch its model cost map from GitHub at start-up;
   succeeds; it gets 2 GiB.
 - ArgoCD fetches the OCI chart from `ghcr.io` without a repository secret
   (checked on ArgoCD v3.4.4).
+
+## Phase 8: cloud profile
+
+The keyless default exists so the lab runs anywhere for free. The cloud
+profile answers a different question: what the same platform looks like when
+every model is a hosted, pay-per-use API.
+
+| Concern | Default profile | Cloud profile |
+|---------|-----------------|---------------|
+| Models | Anthropic, OpenAI, in-cluster Ollama | Anthropic, OpenAI, Gemini API |
+| Failover | paid → cheaper paid → `local` | provider → provider; all down = error |
+| Gateway egress | Postgres, Ollama, Phoenix, 2 FQDNs | Postgres, Phoenix, 3 FQDNs |
+| `ai-models` zone | deployed | not deployed |
+| Teams | `payments` $5, `support` $1 | `payments`, `engineering`, `security` $3, `support` $1 |
+| Cost ceiling | team budgets | team budgets + provider-side budget alerts |
+
+Wiring follows the homelab overlay pattern: `gitops-cloud/` holds variants of
+the three Applications that change (extra `values-cloud.yaml` files), and
+`bootstrap/secure-k8s-lab/secure-ai-gateway-cloud.yaml` syncs `gitops/` minus
+those three and `ai-models`. No fallback to a local model is deliberate: a
+silent downgrade to a weaker model would hide a provider outage or a revoked
+key behind plausible-looking answers.
+
+Gemini goes through the Gemini API with an API key (`gemini/` in LiteLLM), the
+same key-per-provider model as the other two. Vertex AI would need a Google
+service account or workload identity instead of a key; it is a possible next
+step, not needed for pay-per-use.
+
+`team-security` exists for the red-team scans in
+[ai-security-lab](https://github.com/teodorio95-portofolio/ai-security-lab):
+`make gateway-key` gives it a key in a 0600 file outside the repo. See
+[security-validation.md](security-validation.md).
 
 ## Phase 4: tracing and metrics
 

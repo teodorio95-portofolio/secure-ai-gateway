@@ -26,6 +26,9 @@ litellm:
     - api.openai.com
 
 models:
+  # -- Allow LiteLLM to reach the in-cluster Ollama (`local` alias). The cloud
+  # profile turns it off: no in-cluster model, no egress rule towards one.
+  enabled: true
   # -- Where Ollama runs (ai-models zone) and its port.
   namespace: ai-models
   port: 11434
@@ -41,6 +44,36 @@ agents:
   # ai.role=agent in this namespace.
   namespace: ai-agents
   roleLabel: agent
+
+# -- Teams the bootstrap Job creates or updates on the gateway: budget in USD
+# over `budget_duration`, token (tpm) and request (rpm) limits, and the model
+# aliases the team may use. Rendered into the `litellm-bootstrap-config`
+# ConfigMap. It is owned by a different Application than the LiteLLM PostSync
+# Job, so edits to teams or agentKey do not trigger bootstrap. Run
+# `make gateway-bootstrap` after syncing the changed ConfigMap.
+# Teams removed from this list are not deleted.
+teams:
+  - team_alias: team-payments
+    max_budget: 5.0
+    budget_duration: 30d
+    tpm_limit: 20000
+    rpm_limit: 30
+    models: [default, cheap, local]
+  - team_alias: team-support
+    max_budget: 1.0
+    budget_duration: 30d
+    tpm_limit: 5000
+    rpm_limit: 10
+    models: [cheap, local]
+
+# -- The demo agent's virtual key: its team and what it may call. The key value
+# itself comes from the agent-virtual-key SealedSecret.
+agentKey:
+  key_alias: demo-agent
+  team_alias: team-support
+  models: [cheap, local]
+  max_budget: 0.5
+  rpm_limit: 10
 
 postgres:
   # -- Run our own Postgres for LiteLLM (instead of the chart's bitnamilegacy subchart).

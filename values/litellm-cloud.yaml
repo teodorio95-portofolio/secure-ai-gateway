@@ -1,0 +1,35 @@
+# Cloud profile for the upstream litellm-helm chart (gitops-cloud/litellm.yaml,
+# on top of values/litellm.yaml + values/litellm-bootstrap.yaml).
+#
+# Every alias is a pay-per-use provider API behind its own key in the
+# llm-provider-keys SealedSecret (`WITH_PROVIDERS=1 make seal-secrets`). No
+# in-cluster model and no fallback to one: when a provider fails, the router
+# tries another provider, and when all fail the caller gets the error.
+# Spend is capped by the team budgets in charts/ai-gateway/values-cloud.yaml;
+# set a monthly budget alert in each provider console as the outer limit.
+proxy_config:
+  model_list:
+    # -- Strongest model, for the teams that pay for it.
+    - model_name: default
+      litellm_params:
+        model: anthropic/claude-sonnet-5-5
+        api_key: os.environ/ANTHROPIC_API_KEY
+    # -- Low-cost model on a second provider.
+    - model_name: cheap
+      litellm_params:
+        model: openai/gpt-6-luna
+        api_key: os.environ/OPENAI_API_KEY
+    # -- Third provider (Gemini API, key from Google AI Studio with billing on).
+    - model_name: gemini
+      litellm_params:
+        model: gemini/gemini-3.8-flash
+        api_key: os.environ/GEMINI_API_KEY
+  router_settings:
+    # Provider failover across clouds only.
+    fallbacks:
+      - default: [gemini, cheap]
+      - gemini: [cheap]
+      - cheap: [gemini]
+    num_retries: 1
+    # Hosted APIs answer in seconds; fail over instead of waiting.
+    timeout: 60

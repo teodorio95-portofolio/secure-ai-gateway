@@ -20,7 +20,7 @@ for chart in charts/*/; do
   helm lint --strict "$chart"
   echo "==> kubeconform $chart"
   helm template "$(basename "$chart")" "$chart" | kc -
-  # Overlays (e.g. values-homelab.yaml) render on top of values.yaml.
+  # Overlays (values-homelab.yaml, values-cloud.yaml) render on top of values.yaml.
   for overlay in "$chart"values-*.yaml; do
     [[ -e "$overlay" ]] || continue
     echo "==> helm lint + kubeconform $chart with $(basename "$overlay")"
@@ -29,8 +29,8 @@ for chart in charts/*/; do
   done
 done
 
-echo "==> kubeconform gitops/ + gitops-homelab/ + bootstrap/ + secrets/sealed/ + policies/kyverno/"
-kc gitops gitops-homelab bootstrap secrets/sealed policies/kyverno/*.yaml
+echo "==> kubeconform gitops*/ + bootstrap/ + secrets/sealed/ + policies/kyverno/"
+kc gitops gitops-homelab gitops-cloud gitops-homelab-cloud bootstrap secrets/sealed policies/kyverno/*.yaml
 
 # Upstream charts with our values: repo, chart, version and value files are read
 # from the multi-source Applications themselves, so the pins live in one place.
@@ -39,7 +39,7 @@ if [[ "${LINT_UPSTREAM:-1}" == "0" ]]; then
   echo "==> upstream charts: skipped (LINT_UPSTREAM=0)"
   exit 0
 fi
-for app in gitops/*.yaml gitops-homelab/*.yaml; do
+for app in gitops/*.yaml gitops-homelab/*.yaml gitops-cloud/*.yaml gitops-homelab-cloud/*.yaml; do
   src='.spec.sources[] | select(has("chart"))'
   chart=$(yq "$src | .chart" "$app")
   [[ -n "$chart" ]] || continue
