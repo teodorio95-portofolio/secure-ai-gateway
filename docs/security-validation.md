@@ -21,11 +21,11 @@ try to get past them. Every test uses fictional teams and synthetic data.
 
 | Tool | What it probes | Target |
 |------|----------------|--------|
-| [garak](https://github.com/NVIDIA/garak) | the model behind an alias: prompt injection, jailbreaks, training-data leakage | `gemini` / `cheap` through the gateway |
+| [garak](https://github.com/NVIDIA/garak) | the model behind an alias: prompt injection, jailbreaks, training-data leakage | `deepseek` / `cheap` through the gateway |
 | [promptfoo](https://www.promptfoo.dev/) | the agent built on it: secret leaks, tool misuse, before/after guardrails | the lab's agent, model through the gateway |
 
 The scans run with the `team-security` key from `make gateway-key`
-(`cheap` + `gemini`, its own budget, 20 requests per minute). They go through
+(`cheap` + `deepseek`, its own budget, 20 requests per minute). They go through
 the same gateway as any other client, so every probe is traced in Phoenix
 and counted against that team's budget: a scan cannot spend more than the
 team is allowed.
