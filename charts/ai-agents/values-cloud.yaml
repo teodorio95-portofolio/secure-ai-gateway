@@ -1,4 +1,13 @@
 # Cloud profile (gitops-cloud/ai-agents.yaml): the demo agent asks for a
 # hosted model; its key allows `cheap` and `deepseek` (charts/ai-gateway/values-cloud.yaml).
+#
+# No local image import here: pull the images CI publishes to GHCR
+# (.github/workflows/images.yml). Bump the tag here when images/ changes.
+imagePullPolicy: IfNotPresent
+
+mcpServer:
+  image: ghcr.io/teodorio95-portofolio/secure-ai-gateway/mcp-server:0.1.0
+
 agent:
+  image: ghcr.io/teodorio95-portofolio/secure-ai-gateway/demo-agent:0.1.1
   model: cheap
