@@ -22,7 +22,8 @@ HOMELAB_OLLAMA_IMAGE := localhost/secure-ai-gateway/ollama:0.40.8-$(subst :,-,$(
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
 	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap traces-ui \
-	agent-ask verify-ai-netpol kyverno-test lint secrets-scan wire-lab-homelab homelab-images
+	agent-ask verify-ai-netpol kyverno-test lint secrets-scan wire-lab-homelab homelab-images \
+	wire-lab-cloud wire-lab-homelab-cloud gateway-key
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -37,6 +38,17 @@ wire-lab-homelab: ## Copy the homelab Application into secure-k8s-lab's apps/hom
 	mkdir -p $(LAB_DIR)/apps/homelab
 	cp bootstrap/secure-k8s-lab/secure-ai-gateway-homelab.yaml $(LAB_DIR)/apps/homelab/secure-ai-gateway.yaml
 	@echo "==> Added $(LAB_DIR)/apps/homelab/secure-ai-gateway.yaml (used by root-app-homelab.yaml)"
+
+wire-lab-cloud: ## Same, cloud profile: provider APIs only, no in-cluster model (instead of wire-lab)
+	cp bootstrap/secure-k8s-lab/secure-ai-gateway-cloud.yaml $(LAB_DIR)/apps/argocd-apps/secure-ai-gateway.yaml
+	@echo "==> Wrote $(LAB_DIR)/apps/argocd-apps/secure-ai-gateway.yaml (cloud profile)"
+	@echo "    Seal the provider keys first: WITH_PROVIDERS=1 make seal-secrets"
+
+wire-lab-homelab-cloud: ## Homelab, cloud profile: provider APIs only (instead of wire-lab-homelab)
+	mkdir -p $(LAB_DIR)/apps/homelab
+	cp bootstrap/secure-k8s-lab/secure-ai-gateway-homelab-cloud.yaml $(LAB_DIR)/apps/homelab/secure-ai-gateway.yaml
+	@echo "==> Wrote $(LAB_DIR)/apps/homelab/secure-ai-gateway.yaml (homelab, cloud profile)"
+	@echo "    Seal the provider keys first: WITH_PROVIDERS=1 make seal-secrets"
 
 apps-status: ## Show sync/health of the AI stack's ArgoCD Applications
 	@kubectl -n argocd get applications $(AI_APPS) \
@@ -107,8 +119,11 @@ gateway-ui: ## Port-forward LiteLLM (API + admin UI) to http://localhost:4000/ui
 	@echo "    kubectl -n ai-gateway get secret litellm-masterkey -o jsonpath='{.data.masterkey}' | base64 -d"
 	kubectl -n ai-gateway port-forward svc/litellm 4000:4000
 
-gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) → PASS/FAIL
+gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) → PASS/FAIL [PROFILE=cloud]
 	./scripts/gateway-test.sh
+
+gateway-key: ## Virtual key for an off-cluster client → ~/.config/secure-ai-gateway/<ALIAS>.env [TEAM= ALIAS= MODELS=]
+	./scripts/new-virtual-key.sh
 
 traces-ui: ## Port-forward Arize Phoenix (traces) to http://localhost:6006
 	@echo "==> Login: admin@localhost / password:"
@@ -121,7 +136,7 @@ gateway-bootstrap: ## Re-run the bootstrap Job (teams + agent key) without waiti
 		-p '{"operation":{"sync":{"syncStrategy":{"hook":{}}}}}'
 	@echo "==> Sync requested; follow with: kubectl -n ai-gateway logs -f job/litellm-bootstrap"
 
-verify-ai-netpol: ## Prove the AI network cage with labelled curl pods → PASS/FAIL per path
+verify-ai-netpol: ## Prove the AI network cage with labelled curl pods → PASS/FAIL per path [PROFILE=cloud]
 	./scripts/verify-ai-netpol.sh
 
 kyverno-test: ## Run the AI Kyverno policies against good/bad fixtures (CLI v1.18.1, as in CI)

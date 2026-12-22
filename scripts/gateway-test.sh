@@ -2,7 +2,18 @@
 # End-to-end checks against the LiteLLM gateway through a port-forward.
 # Keys are read from the cluster into variables and never printed; the two
 # temporary keys this script creates are deleted on exit.
+#
+# PROFILE=local (default): the keyless lab, paid aliases fall back to Ollama.
+# PROFILE=cloud: provider APIs only (gitops-cloud/). Each check sends one
+# 16-token request to `cheap`, so a full run costs a fraction of a cent.
 set -uo pipefail
+
+PROFILE="${PROFILE:-local}"
+case "$PROFILE" in
+  local) OPEN=local ;;  # the alias the agent key may call
+  cloud) OPEN=cheap ;;
+  *) echo "PROFILE must be local or cloud" >&2; exit 2 ;;
+esac
 
 NS="${NS:-ai-gateway}"
 PORT="${PORT:-4000}"
@@ -58,28 +69,39 @@ check() { # check <name> <condition result 0/1> <detail>
   if [[ "$2" == 0 ]]; then printf "PASS  %-48s %s\n" "$1" "$3"; else printf "FAIL  %-48s %s\n" "$1" "$3"; FAILED=1; fi
 }
 
-r=$(chat "" local)
+r=$(chat "" "$OPEN")
 [[ ${r%% *} == 401 ]]; check "no key -> 401" $? "($r)"
 
-r=$(chat "$AGENT" local)
-[[ ${r%% *} == 200 ]]; check "agent key, model local -> 200" $? "($r)"
+r=$(chat "$AGENT" "$OPEN")
+[[ ${r%% *} == 200 ]]; check "agent key, model $OPEN -> 200" $? "($r)"
 
 r=$(chat "$AGENT" default)
 [[ ${r%% *} =~ ^(401|403)$ ]]; check "agent key, model default -> denied (team scope)" $? "($r)"
 
-PAID=$(new_key team-payments '"models": ["default", "cheap", "local"]')
-TMP_KEYS+=("$PAID")
-r=$(chat "$PAID" default)
-read -r code served fb <<<"$r"
-[[ $code == 200 && $served == *qwen* ]]; check "paid alias, no provider key -> served by local" $? "($r)"
+if [[ $PROFILE == local ]]; then
+  PAID=$(new_key team-payments '"models": ["default", "cheap", "local"]')
+  TMP_KEYS+=("$PAID")
+  r=$(chat "$PAID" default)
+  read -r code served fb <<<"$r"
+  [[ $code == 200 && $served == *qwen* ]]; check "paid alias, no provider key -> served by local" $? "($r)"
+else
+  # No in-cluster model behind the gateway: the alias does not exist.
+  r=$(chat "$AGENT" local)
+  [[ ${r%% *} =~ ^(400|401|403|404)$ ]]; check "model local -> rejected (no in-cluster model)" $? "($r)"
+  GEM=$(new_key team-security '"models": ["gemini"], "max_budget": 0.01')
+  TMP_KEYS+=("$GEM")
+  r=$(chat "$GEM" gemini)
+  read -r code served fb <<<"$r"
+  [[ $code == 200 ]]; check "team-security key, model gemini -> 200" $? "($r)"
+fi
 
-TINY=$(new_key team-payments '"models": ["local"], "max_budget": 0.000001')
+TINY=$(new_key team-payments "\"models\": [\"$OPEN\"], \"max_budget\": 0.000001")
 TMP_KEYS+=("$TINY")
-r1=$(chat "$TINY" local)
+r1=$(chat "$TINY" "$OPEN")
 r2=""
 for _ in $(seq 1 10); do # spend is written asynchronously
   sleep 3
-  r2=$(chat "$TINY" local)
+  r2=$(chat "$TINY" "$OPEN")
   [[ ${r2%% *} != 200 ]] && break
 done
 # LiteLLM answers HTTP 422 with error.type "budget_exceeded".
