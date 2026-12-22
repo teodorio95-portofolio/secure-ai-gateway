@@ -22,7 +22,8 @@ spec:
         message: >-
           Images in ai-* namespaces must come from ghcr.io/berriai,
           docker.io/arizephoenix, the official postgres image, curlimages/curl
-          or localhost/secure-ai-gateway.
+          localhost/secure-ai-gateway or this repo's GHCR images
+          (ghcr.io/teodorio95-portofolio/secure-ai-gateway).
         foreach:
           - list: "request.object.spec.[containers, initContainers][]"
             deny:
@@ -37,3 +38,4 @@ spec:
                       - "docker.io/library/postgres:*"
                       - "curlimages/curl:*"
                       - "localhost/secure-ai-gateway/*"
+                      - "ghcr.io/teodorio95-portofolio/secure-ai-gateway/*"

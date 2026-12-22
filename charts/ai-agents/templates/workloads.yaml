@@ -58,7 +58,7 @@ spec:
       containers:
         - name: mcp-server
           image: {{ .Values.mcpServer.image }}
-          imagePullPolicy: Never
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
             - name: PORT
               value: {{ .Values.mcpServer.port | quote }}
@@ -101,7 +101,7 @@ spec:
       containers:
         - name: agent
           image: {{ .Values.agent.image }}
-          imagePullPolicy: Never
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
           env:
             - name: LITELLM_BASE_URL
               value: http://{{ .Values.gateway.service }}.{{ .Values.gateway.namespace }}.svc.cluster.local:{{ .Values.gateway.port }}/v1
