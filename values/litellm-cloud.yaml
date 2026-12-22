@@ -19,17 +19,17 @@ proxy_config:
       litellm_params:
         model: openai/gpt-6-luna
         api_key: os.environ/OPENAI_API_KEY
-    # -- Third provider (Gemini API, key from Google AI Studio with billing on).
-    - model_name: gemini
+    # -- Third provider (DeepSeek API, key from the DeepSeek console with billing on).
+    - model_name: deepseek
       litellm_params:
-        model: gemini/gemini-3.8-flash
-        api_key: os.environ/GEMINI_API_KEY
+        model: deepseek/deepseek-v4-flash
+        api_key: os.environ/DEEPSEEK_API_KEY
   router_settings:
     # Provider failover across clouds only.
     fallbacks:
-      - default: [gemini, cheap]
-      - gemini: [cheap]
-      - cheap: [gemini]
+      - default: [deepseek, cheap]
+      - deepseek: [cheap]
+      - cheap: [deepseek]
     num_retries: 1
     # Hosted APIs answer in seconds; fail over instead of waiting.
     timeout: 60

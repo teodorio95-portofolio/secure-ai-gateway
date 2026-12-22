@@ -1,4 +1,4 @@
 # Cloud profile (gitops-cloud/ai-agents.yaml): the demo agent asks for a
-# hosted model; its key allows `cheap` and `gemini` (charts/ai-gateway/values-cloud.yaml).
+# hosted model; its key allows `cheap` and `deepseek` (charts/ai-gateway/values-cloud.yaml).
 agent:
   model: cheap
