@@ -98,11 +98,11 @@ else
   else
     check "model local -> absent (no in-cluster model)" 1 "(inventory failed or local exists)"
   fi
-  GEM=$(new_key team-security '"models": ["gemini"], "max_budget": 0.01')
-  TMP_KEYS+=("$GEM")
-  r=$(chat "$GEM" gemini)
+  DEEPSEEK=$(new_key team-security '"models": ["deepseek"], "max_budget": 0.01')
+  TMP_KEYS+=("$DEEPSEEK")
+  r=$(chat "$DEEPSEEK" deepseek)
   read -r code served fb <<<"$r"
-  result=0; [[ $code == 200 && $fb == 0 && $served == *gemini* ]] || result=1; check "team-security key, model gemini -> 200, no fallback" "$result" "($r)"
+  result=0; [[ $code == 200 && $fb == 0 && $served == *deepseek* ]] || result=1; check "team-security key, model deepseek -> 200, no fallback" "$result" "($r)"
   ANTHROPIC=$(new_key team-payments '"models": ["default"], "max_budget": 0.01')
   TMP_KEYS+=("$ANTHROPIC")
   r=$(chat "$ANTHROPIC" default)

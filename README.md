@@ -157,9 +157,12 @@ fallback to one, no Ollama route in the gateway's cage.
 
 | Alias | Provider | Falls back to |
 |-------|----------|---------------|
-| `default` | Anthropic API | `gemini`, then `cheap` |
-| `cheap` | OpenAI API | `gemini` |
-| `gemini` | Gemini API | `cheap` |
+| `default` | Anthropic API | `deepseek`, then `cheap` |
+| `cheap` | OpenAI API | `deepseek` |
+| `deepseek` | DeepSeek API | `cheap` |
+
+DeepSeek is hosted in China and may use API data under its own terms.
+Use synthetic lab data only.
 
 Four fictional teams (`payments`, `engineering`, `support`, `security`) share a
 $10 monthly ceiling, declared in
@@ -167,7 +170,7 @@ $10 monthly ceiling, declared in
 
 ```bash
 # provider keys from each console, with billing on; never committed in clear
-WITH_PROVIDERS=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GEMINI_API_KEY=… make seal-secrets
+WITH_PROVIDERS=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… DEEPSEEK_API_KEY=… make seal-secrets
 make wire-lab-cloud              # instead of wire-lab; commit + push in secure-k8s-lab
                                  # (homelab: make wire-lab-homelab-cloud)
 PROFILE=cloud make gateway-test  # a few 16-token calls, a fraction of a cent
@@ -185,6 +188,12 @@ and wait for the proxy to become ready. Repeat after rotating provider keys.
 After changing `teams` or `agentKey` in the gateway chart values, let the
 `ai-gateway` Application sync its ConfigMap, then run `make gateway-bootstrap`.
 A ConfigMap-only change does not trigger the LiteLLM PostSync Job.
+
+When migrating an existing cloud profile to DeepSeek, reseal all three provider
+keys as shown above and apply the updated team and agent configuration. Revoke
+and recreate any scanner virtual keys scoped to the former provider alias.
+`make gateway-key` keeps existing local env files, so remove the revoked
+key’s env file before issuing a replacement.
 
 Set a monthly budget alert in every provider console as well: the gateway caps
 what goes through it, the provider caps the key itself. Security testing of the
@@ -214,7 +223,7 @@ the attacker wants.
 | call the model directly, skipping the gateway | **Blocked** — Ollama accepts the LiteLLM pods only |
 | burn money with the agent's key | **Capped** — the key's own budget, then the team's; RPM/TPM limits; every call traced |
 | use a paid model the team isn't allowed | **403** — keys are scoped to aliases (`gateway-test`) |
-| pivot through the gateway to any host | **Blocked** — LiteLLM's egress is an FQDN allowlist (`api.anthropic.com`, `api.openai.com`; plus `generativelanguage.googleapis.com` in the cloud profile) |
+| pivot through the gateway to any host | **Blocked** — LiteLLM's egress is an FQDN allowlist (`api.anthropic.com`, `api.openai.com`; plus `api.deepseek.com` in the cloud profile) |
 | drop a shell in the agent | Contained by all of the above; Falco rules in [docs/falco/](docs/falco/ai-agent-rules.yaml) alert on it (see ⚠️) |
 
 What it **can** do: spend the agent key's remaining budget on the models that

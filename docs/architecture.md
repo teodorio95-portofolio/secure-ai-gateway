@@ -127,7 +127,7 @@ the proxy image (Python is already there — no extra image to pull or allow).
 | LiteLLM | Postgres :5432 | its database |
 | LiteLLM | `ollama.ai-models` :11434 | the local model |
 | LiteLLM | kube-dns :53 via Cilium's DNS proxy | needed for `toFQDNs` |
-| LiteLLM | `api.anthropic.com`, `api.openai.com` :443 | paid providers, nothing else (cloud profile: + `generativelanguage.googleapis.com`) |
+| LiteLLM | `api.anthropic.com`, `api.openai.com` :443 | paid providers, nothing else (cloud profile: + `api.deepseek.com`) |
 | bootstrap Job | LiteLLM :4000 | admin API |
 | Ollama | — | **no egress at all**, not even DNS |
 
@@ -156,7 +156,7 @@ every model is a hosted, pay-per-use API.
 
 | Concern | Default profile | Cloud profile |
 |---------|-----------------|---------------|
-| Models | Anthropic, OpenAI, in-cluster Ollama | Anthropic, OpenAI, Gemini API |
+| Models | Anthropic, OpenAI, in-cluster Ollama | Anthropic, OpenAI, DeepSeek API |
 | Failover | paid → cheaper paid → `local` | provider → provider; all down = error |
 | Gateway egress | Postgres, Ollama, Phoenix, 2 FQDNs | Postgres, Phoenix, 3 FQDNs |
 | `ai-models` zone | deployed | not deployed |
@@ -170,10 +170,8 @@ those three and `ai-models`. No fallback to a local model is deliberate: a
 silent downgrade to a weaker model would hide a provider outage or a revoked
 key behind plausible-looking answers.
 
-Gemini goes through the Gemini API with an API key (`gemini/` in LiteLLM), the
-same key-per-provider model as the other two. Vertex AI would need a Google
-service account or workload identity instead of a key; it is a possible next
-step, not needed for pay-per-use.
+DeepSeek goes through its API with an API key (`deepseek/` in LiteLLM), the
+same key-per-provider model as the other two.
 
 `team-security` exists for the red-team scans in
 [ai-security-lab](https://github.com/teodorio95-portofolio/ai-security-lab):

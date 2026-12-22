@@ -57,8 +57,8 @@ check "gateway -> api.anthropic.com (allowed)" ai-gateway "$GATEWAY" https://api
 check "gateway -> example.com (not allowed)"   ai-gateway "$GATEWAY" https://example.com BLOCKED
 if [[ "$PROFILE" == cloud ]]; then
   check "gateway -> api.openai.com (allowed)"    ai-gateway "$GATEWAY" https://api.openai.com/ REACHABLE
-  check "gateway -> Gemini API (allowed)"        ai-gateway "$GATEWAY" https://generativelanguage.googleapis.com/ REACHABLE
-  check "gateway -> www.googleapis.com (not)"    ai-gateway "$GATEWAY" https://www.googleapis.com/ BLOCKED
+  check "gateway -> api.deepseek.com (allowed)"  ai-gateway "$GATEWAY" https://api.deepseek.com/ REACHABLE
+  check "gateway -> Gemini API (no longer allowed)" ai-gateway "$GATEWAY" https://generativelanguage.googleapis.com/ BLOCKED
 else
   check "agent -> Ollama directly (bypass)"       ai-agents  "$AGENT"   http://ollama.ai-models.svc.cluster.local:11434/ BLOCKED
   check "models zone -> internet (ollama.com)"   ai-models  "ai.role=netpol-probe" https://ollama.com BLOCKED

@@ -3,7 +3,7 @@
 # ai-security-lab scanners) and write it to a 0600 env file. The key is never
 # printed and never stored in git; the master key is read into a variable only.
 #
-#   TEAM=team-security ALIAS=security-scanner MODELS="cheap gemini" ./scripts/new-virtual-key.sh
+#   TEAM=team-security ALIAS=security-scanner MODELS="cheap deepseek" ./scripts/new-virtual-key.sh
 #
 # Output: ~/.config/secure-ai-gateway/<ALIAS>.env with OPENAI_BASE_URL and
 # OPENAI_API_KEY, the names every OpenAI-compatible client reads. The URL is
@@ -15,7 +15,7 @@ NS="${NS:-ai-gateway}"
 PORT="${PORT:-4000}"
 TEAM="${TEAM:-team-security}"
 ALIAS="${ALIAS:-security-scanner}"
-MODELS="${MODELS:-cheap gemini}"
+MODELS="${MODELS:-cheap deepseek}"
 MAX_BUDGET="${MAX_BUDGET:-2.0}"
 DIR="${KEY_DIR:-$HOME/.config/secure-ai-gateway}"
 OUT="$DIR/$ALIAS.env"
