@@ -26,11 +26,30 @@ if [[ -f "$OUT" ]]; then
   exit 0
 fi
 
+# Check before fetching credentials. Bind only on IPv4, matching the client URL.
+if ! python3 -c 'import socket,sys; s=socket.socket(); s.bind(("127.0.0.1", int(sys.argv[1])))' "$PORT" 2>/dev/null; then
+  echo "Port $PORT is already in use or unavailable; stop the other port-forward or set PORT=." >&2
+  exit 1
+fi
+
 MASTER=$(kubectl -n "$NS" get secret litellm-masterkey -o jsonpath='{.data.masterkey}' | base64 -d)
-kubectl -n "$NS" port-forward svc/litellm "${PORT}:4000" >/dev/null 2>&1 &
+PF_LOG=$(mktemp)
+kubectl -n "$NS" port-forward --address 127.0.0.1 svc/litellm "${PORT}:4000" >"$PF_LOG" 2>&1 &
 PF=$!
-trap 'kill "$PF" 2>/dev/null' EXIT
-for _ in $(seq 1 30); do curl -s -o /dev/null "$URL/health/liveliness" && break; sleep 1; done
+trap 'kill "$PF" 2>/dev/null || true; rm -f "$PF_LOG" "$OUT.tmp"' EXIT
+# Wait for this specific port-forward to bind rather than trusting a listener.
+for _ in $(seq 1 30); do
+  kill -0 "$PF" 2>/dev/null || break
+  grep -Fq "Forwarding from 127.0.0.1:$PORT -> 4000" "$PF_LOG" &&
+    curl -sf -o /dev/null "$URL/health/liveliness" && break
+  sleep 1
+done
+if ! kill -0 "$PF" 2>/dev/null ||
+   ! grep -Fq "Forwarding from 127.0.0.1:$PORT -> 4000" "$PF_LOG" ||
+   ! curl -sf -o /dev/null "$URL/health/liveliness"; then
+  echo "Port-forward on $PORT did not become ready; stop the other port-forward or set PORT=." >&2
+  exit 1
+fi
 
 # The master key travels in a header file (process substitution), not argv.
 auth() { printf 'Authorization: Bearer %s\n' "$MASTER"; }

@@ -101,3 +101,4 @@ if ((${#providers[@]} == 0)); then
 fi
 seal ai-gateway llm-provider-keys "${providers[@]}" >"$OUT/ai-gateway-llm-provider-keys.yaml"
 echo "sealed  $OUT/ai-gateway-llm-provider-keys.yaml (${#providers[@]} provider key(s))"
+echo "After the SealedSecret syncs, run: kubectl -n ai-gateway rollout restart deploy/litellm"

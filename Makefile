@@ -1,5 +1,9 @@
 LAB_DIR       ?= ../secure-k8s-lab
+PROFILE       ?= local
 AI_NAMESPACES := ai-gateway ai-models ai-observability ai-agents
+ifeq ($(PROFILE),cloud)
+AI_NAMESPACES := $(filter-out ai-models,$(AI_NAMESPACES))
+endif
 AI_APPS       := secure-ai-gateway sealed-secrets $(AI_NAMESPACES) ai-secrets litellm
 # The BYO sealing key pair lives outside the repo; only the cert is committed.
 SEALING_DIR    ?= $(HOME)/.config/secure-ai-gateway
@@ -21,7 +25,7 @@ HOMELAB_MODEL        ?= qwen3.5:9b
 HOMELAB_OLLAMA_IMAGE := localhost/secure-ai-gateway/ollama:0.40.8-$(subst :,-,$(HOMELAB_MODEL))-vulkan
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
-	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap traces-ui \
+	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
 	agent-ask verify-ai-netpol kyverno-test lint secrets-scan wire-lab-homelab homelab-images \
 	wire-lab-cloud wire-lab-homelab-cloud gateway-key
 
@@ -50,11 +54,11 @@ wire-lab-homelab-cloud: ## Homelab, cloud profile: provider APIs only (instead o
 	@echo "==> Wrote $(LAB_DIR)/apps/homelab/secure-ai-gateway.yaml (homelab, cloud profile)"
 	@echo "    Seal the provider keys first: WITH_PROVIDERS=1 make seal-secrets"
 
-apps-status: ## Show sync/health of the AI stack's ArgoCD Applications
+apps-status: ## Show sync/health of the AI stack's ArgoCD Applications [PROFILE=cloud]
 	@kubectl -n argocd get applications $(AI_APPS) \
 		-o custom-columns=NAME:.metadata.name,SYNC:.status.sync.status,HEALTH:.status.health.status
 
-verify-namespaces: ## Prove every AI namespace exists, enforces PSA and is default-deny
+verify-namespaces: ## Prove every AI namespace exists, enforces PSA and is default-deny [PROFILE=cloud]
 	@for ns in $(AI_NAMESPACES); do \
 		psa=$$(kubectl get ns $$ns -o jsonpath='{.metadata.labels.pod-security\.kubernetes\.io/enforce}' 2>/dev/null); \
 		deny=$$(kubectl -n $$ns get networkpolicy -o name 2>/dev/null | grep default-deny | tr '\n' ' '); \
@@ -129,6 +133,9 @@ traces-ui: ## Port-forward Arize Phoenix (traces) to http://localhost:6006
 	@echo "==> Login: admin@localhost / password:"
 	@echo "    kubectl -n ai-observability get secret phoenix-secret -o jsonpath='{.data.PHOENIX_DEFAULT_ADMIN_INITIAL_PASSWORD}' | base64 -d"
 	kubectl -n ai-observability port-forward svc/phoenix-svc 6006:6006
+
+gateway-restart: ## Restart LiteLLM after the provider SealedSecret syncs
+	kubectl -n ai-gateway rollout restart deploy/litellm
 
 gateway-bootstrap: ## Re-run the bootstrap Job (teams + agent key) without waiting for a sync
 	@kubectl -n ai-gateway delete job litellm-bootstrap --ignore-not-found

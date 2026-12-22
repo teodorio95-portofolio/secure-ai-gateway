@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # End-to-end checks against the LiteLLM gateway through a port-forward.
-# Keys are read from the cluster into variables and never printed; the two
+# Keys are read from the cluster into variables and never printed; the
 # temporary keys this script creates are deleted on exit.
 #
 # PROFILE=local (default): the keyless lab, paid aliases fall back to Ollama.
-# PROFILE=cloud: provider APIs only (gitops-cloud/). Each check sends one
-# 16-token request to `cheap`, so a full run costs a fraction of a cent.
+# PROFILE=cloud: provider APIs only (gitops-cloud/). Chat checks limit
+# output to 16 tokens, so a full run costs a fraction of a cent.
 set -uo pipefail
 
 PROFILE="${PROFILE:-local}"
@@ -27,8 +27,9 @@ AGENT=$(secret ai-agents agent-virtual-key api-key)
 kubectl -n "$NS" port-forward svc/litellm "${PORT}:4000" >/dev/null 2>&1 &
 PF=$!
 TMP_KEYS=()
+# shellcheck disable=SC2329 # Invoked by the EXIT trap.
 cleanup() {
-  for k in "${TMP_KEYS[@]}"; do
+  for k in ${TMP_KEYS[@]+"${TMP_KEYS[@]}"}; do
     curl -s -o /dev/null -X POST "$URL/key/delete" -H "Authorization: Bearer $MASTER" \
       -H 'Content-Type: application/json' -d "{\"keys\": [\"$k\"]}"
   done
@@ -70,29 +71,43 @@ check() { # check <name> <condition result 0/1> <detail>
 }
 
 r=$(chat "" "$OPEN")
-[[ ${r%% *} == 401 ]]; check "no key -> 401" $? "($r)"
+result=0; [[ ${r%% *} == 401 ]] || result=1; check "no key -> 401" "$result" "($r)"
 
 r=$(chat "$AGENT" "$OPEN")
-[[ ${r%% *} == 200 ]]; check "agent key, model $OPEN -> 200" $? "($r)"
+if [[ $PROFILE == cloud ]]; then
+  read -r code served fb <<<"$r"
+  result=0; [[ $code == 200 && $fb == 0 ]] || result=1; check "agent key, model cheap -> 200, no fallback" "$result" "($r)"
+else
+  result=0; [[ ${r%% *} == 200 ]] || result=1; check "agent key, model $OPEN -> 200" "$result" "($r)"
+fi
 
 r=$(chat "$AGENT" default)
-[[ ${r%% *} =~ ^(401|403)$ ]]; check "agent key, model default -> denied (team scope)" $? "($r)"
+result=0; [[ ${r%% *} =~ ^(401|403)$ ]] || result=1; check "agent key, model default -> denied (team scope)" "$result" "($r)"
 
 if [[ $PROFILE == local ]]; then
   PAID=$(new_key team-payments '"models": ["default", "cheap", "local"]')
   TMP_KEYS+=("$PAID")
   r=$(chat "$PAID" default)
   read -r code served fb <<<"$r"
-  [[ $code == 200 && $served == *qwen* ]]; check "paid alias, no provider key -> served by local" $? "($r)"
+  result=0; [[ $code == 200 && $served == *qwen* ]] || result=1; check "paid alias, no provider key -> served by local" "$result" "($r)"
 else
-  # No in-cluster model behind the gateway: the alias does not exist.
-  r=$(chat "$AGENT" local)
-  [[ ${r%% *} =~ ^(400|401|403|404)$ ]]; check "model local -> rejected (no in-cluster model)" $? "($r)"
+  # The master sees every alias; the agent's model scope cannot hide local.
+  if models=$(curl -sf "$URL/v1/models" -H "Authorization: Bearer $MASTER") &&
+     python3 -c 'import json,sys; sys.exit(any(m["id"] == "local" for m in json.load(sys.stdin)["data"]))' <<<"$models"; then
+    check "model local -> absent (no in-cluster model)" 0 ""
+  else
+    check "model local -> absent (no in-cluster model)" 1 "(inventory failed or local exists)"
+  fi
   GEM=$(new_key team-security '"models": ["gemini"], "max_budget": 0.01')
   TMP_KEYS+=("$GEM")
   r=$(chat "$GEM" gemini)
   read -r code served fb <<<"$r"
-  [[ $code == 200 ]]; check "team-security key, model gemini -> 200" $? "($r)"
+  result=0; [[ $code == 200 && $fb == 0 && $served == *gemini* ]] || result=1; check "team-security key, model gemini -> 200, no fallback" "$result" "($r)"
+  ANTHROPIC=$(new_key team-payments '"models": ["default"], "max_budget": 0.01')
+  TMP_KEYS+=("$ANTHROPIC")
+  r=$(chat "$ANTHROPIC" default)
+  read -r code served fb <<<"$r"
+  result=0; [[ $code == 200 && $fb == 0 && $served == *claude* ]] || result=1; check "team-payments key, model default -> 200, no fallback" "$result" "($r)"
 fi
 
 TINY=$(new_key team-payments "\"models\": [\"$OPEN\"], \"max_budget\": 0.000001")
@@ -105,6 +120,6 @@ for _ in $(seq 1 10); do # spend is written asynchronously
   [[ ${r2%% *} != 200 ]] && break
 done
 # LiteLLM answers HTTP 422 with error.type "budget_exceeded".
-[[ ${r1%% *} == 200 && $r2 == *budget_exceeded* ]]; check "tiny budget -> first ok, then budget exceeded" $? "($r1 | $r2)"
+result=0; [[ ${r1%% *} == 200 && $r2 == *budget_exceeded* ]] || result=1; check "tiny budget -> first ok, then budget exceeded" "$result" "($r1 | $r2)"
 
 exit "$FAILED"

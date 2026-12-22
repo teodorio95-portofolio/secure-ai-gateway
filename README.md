@@ -175,6 +175,17 @@ PROFILE=cloud make verify-ai-netpol
 make gateway-key                 # team-security key for ai-security-lab → ~/.config/…
 ```
 
+Commit and push `secrets/sealed/ai-gateway-llm-provider-keys.yaml` on the
+branch the cluster reads (`main` for `gitops-cloud/`, `homelab` for
+`gitops-homelab-cloud/`) before testing. Provider key environment variables
+are read at pod startup. After the SealedSecret syncs, run
+`make gateway-restart` (or `kubectl -n ai-gateway rollout restart deploy/litellm`)
+and wait for the proxy to become ready. Repeat after rotating provider keys.
+
+After changing `teams` or `agentKey` in the gateway chart values, let the
+`ai-gateway` Application sync its ConfigMap, then run `make gateway-bootstrap`.
+A ConfigMap-only change does not trigger the LiteLLM PostSync Job.
+
 Set a monthly budget alert in every provider console as well: the gateway caps
 what goes through it, the provider caps the key itself. Security testing of the
 platform: [docs/security-validation.md](docs/security-validation.md).
