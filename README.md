@@ -133,7 +133,9 @@ fallback to one, no Ollama route in the gateway's cage.
 
 | Alias | Provider | Falls back to |
 |-------|----------|---------------|
-| `default` | Anthropic API | `deepseek`, then `cheap` |
+| `default` | Anthropic API (Sonnet) | `deepseek`, then `cheap` |
+| `opus` | Anthropic API (Opus) | none: picked on purpose |
+| `haiku` | Anthropic API (Haiku) | none |
 | `cheap` | OpenAI API | `deepseek` |
 | `deepseek` | DeepSeek API | `cheap` |
 
