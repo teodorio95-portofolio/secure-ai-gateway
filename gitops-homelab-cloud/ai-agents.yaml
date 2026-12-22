@@ -1,0 +1,31 @@
+# Homelab variant of gitops-cloud/ai-agents.yaml (same values, read from the
+# `homelab` branch; switch to HEAD once it is merged). Cloud variant of gitops/ai-agents.yaml. Agent zone (ai-agents ns), cloud profile: the agent asks for `cheap`.
+# Replaces the original in the homelab cloud app-of-apps
+# (bootstrap/secure-k8s-lab/secure-ai-gateway-homelab-cloud.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-agents
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+    targetRevision: homelab
+    path: charts/ai-agents
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-cloud.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    # The chart templates the namespace itself (with the PSA labels).
+    namespace: ai-agents
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

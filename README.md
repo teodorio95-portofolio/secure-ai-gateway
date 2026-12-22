@@ -169,6 +169,7 @@ $10 monthly ceiling, declared in
 # provider keys from each console, with billing on; never committed in clear
 WITH_PROVIDERS=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GEMINI_API_KEY=… make seal-secrets
 make wire-lab-cloud              # instead of wire-lab; commit + push in secure-k8s-lab
+                                 # (homelab: make wire-lab-homelab-cloud)
 PROFILE=cloud make gateway-test  # a few 16-token calls, a fraction of a cent
 PROFILE=cloud make verify-ai-netpol
 make gateway-key                 # team-security key for ai-security-lab → ~/.config/…
