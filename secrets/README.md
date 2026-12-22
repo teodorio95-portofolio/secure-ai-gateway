@@ -31,7 +31,7 @@ flowchart LR
 | `litellm-postgres` | ai-gateway | `username`, `password` | our Postgres + LiteLLM `db.useExisting` |
 | `agent-virtual-key` | ai-gateway **and** ai-agents | `api-key` | bootstrap Job registers it; the demo agent presents it |
 | `phoenix-secret` | ai-observability | `PHOENIX_SECRET`, `PHOENIX_ADMIN_SECRET`, … | Arize Phoenix auth (phase 4) |
-| `llm-provider-keys` | ai-gateway | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | **optional**; without it paid aliases fall back to the local model |
+| `llm-provider-keys` | ai-gateway | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | **optional** in the default profile (paid aliases fall back to the local model); **required** in the cloud profile |
 
 The agent key is one value sealed twice, once per namespace, so neither side
 needs RBAC to read the other namespace's Secrets.
@@ -63,6 +63,13 @@ in your shell is never sealed by accident):
 export ANTHROPIC_API_KEY=...   # and/or OPENAI_API_KEY
 WITH_PROVIDERS=1 make seal-secrets
 ```
+
+For the cloud profile, commit and push
+`secrets/sealed/ai-gateway-llm-provider-keys.yaml` on the branch the cluster
+reads (`main` for `gitops-cloud/`, `homelab` for `gitops-homelab-cloud/`).
+Provider key environment variables are read at pod startup. After the
+SealedSecret syncs, run `make gateway-restart` (or
+`kubectl -n ai-gateway rollout restart deploy/litellm`) to load the new keys.
 
 **Rotation:** `make seal-secrets` keeps files that already exist, because a new
 Postgres password would no longer match the database on the PVC. `ROTATE=1 make

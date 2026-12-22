@@ -14,11 +14,15 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - `make verify-ai-netpol` — verify 7 network isolation paths (blocked vs reachable)
 - `make traces-ui` — port-forward Arize Phoenix tracing UI to <http://localhost:6006>
 - `make gateway-ui` — port-forward LiteLLM UI to <http://localhost:4000/ui> (admin master key required)
+- `make wire-lab-cloud` — wire the cloud profile (provider APIs only) into secure-k8s-lab instead of `wire-lab`
+- `PROFILE=cloud make gateway-test` / `PROFILE=cloud make verify-ai-netpol` — the same checks against the cloud profile
+- `make gateway-key` — virtual key for an off-cluster client (default `team-security`) into `~/.config/secure-ai-gateway/<alias>.env`, never printed
 
 ## Layout
 
 - `charts/` — custom zone charts (`ai-gateway`, `ai-models`, `ai-observability`, `ai-agents`)
 - `gitops/` — child ArgoCD Application manifests (sync-waves -1 to 1)
+- `gitops-cloud/` + `*/values-cloud.yaml` + `values/litellm-cloud.yaml` — cloud profile overlays (Anthropic, OpenAI, Gemini APIs; no Ollama)
 - `images/` — Dockerfiles for Ollama (`qwen2.5:1.5b`), demo agent, and MCP server
 - `policies/kyverno/` — AI-specific admission policies (no SA token, no provider secrets in agents)
 - `secrets/` — public sealing certificate and encrypted SealedSecrets
@@ -39,6 +43,9 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - macOS bash 3.2 fails on empty array expansion under `set -u` (`214fd4d`); use `${arr[@]+"${arr[@]}"}`.
 - LiteLLM config updates require recreating pods to re-register virtual keys (`158918e`).
 - Hermes model aliases must be applied with `--force` flag (`d856252`).
+- Teams and the agent key are `teams` / `agentKey` in `charts/ai-gateway` values (ConfigMap `litellm-bootstrap-config`), not in `values/litellm-bootstrap.yaml`; a change there needs `make gateway-bootstrap` or the next LiteLLM sync.
+- Helm replaces lists wholesale: a profile overlay that sets `model_list`, `fallbacks` or `teams` must repeat every entry.
+- Model IDs must exist in the cost map bundled with the pinned LiteLLM image (`LITELLM_LOCAL_MODEL_COST_MAP=True`), or spend and budgets read zero.
 
 ## Related repos
 
@@ -50,4 +57,5 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 
 - Do not commit unsealed API keys or private keys (`sealing.key` stays in `~/.config/secure-ai-gateway/`).
 - Do not add direct internet egress to `ai-agents` or `ai-models` pods.
+- Do not add a fallback to `local` in the cloud profile: a silent downgrade hides provider outages and revoked keys.
 - Do not remove `automountServiceAccountToken: false` on agent pods (Kyverno audit violation).

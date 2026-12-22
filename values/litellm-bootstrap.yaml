@@ -3,6 +3,10 @@
 # Separate file from values/litellm.yaml only for readability; both are
 # valueFiles of gitops/litellm.yaml.
 #
+# The script lives here; WHAT it creates (teams.json, agent.json) comes from
+# the litellm-bootstrap-config ConfigMap in charts/ai-gateway (`teams`,
+# `agentKey` values), so a profile can change teams without copying the Job.
+#
 # Runs as an ArgoCD PostSync hook (after the proxy is healthy), on every sync.
 # Idempotent: it looks each team/key up before creating it. Keys are never
 # printed. To re-run by hand: `make gateway-bootstrap`.
@@ -15,19 +19,6 @@ extraResources:
         app.kubernetes.io/name: litellm-bootstrap
         app.kubernetes.io/part-of: secure-ai-gateway
     data:
-      # -- Teams: per-team budget (USD over budget_duration), token and request
-      # rate limits, and the model aliases each team may use.
-      teams.json: |
-        [
-          {"team_alias": "team-payments", "max_budget": 5.0, "budget_duration": "30d",
-           "tpm_limit": 20000, "rpm_limit": 30, "models": ["default", "cheap", "local"]},
-          {"team_alias": "team-support", "max_budget": 1.0, "budget_duration": "30d",
-           "tpm_limit": 5000, "rpm_limit": 10, "models": ["cheap", "local"]}
-        ]
-      # -- The demo agent's key: which team it belongs to and what it may call.
-      agent.json: |
-        {"key_alias": "demo-agent", "team_alias": "team-support",
-         "models": ["cheap", "local"], "max_budget": 0.5, "rpm_limit": 10}
       bootstrap.py: |
         """Create the gateway's teams and register the agent's virtual key."""
         import json, os, sys, time, urllib.error, urllib.parse, urllib.request
@@ -145,6 +136,12 @@ extraResources:
                   mountPath: /bootstrap
                   readOnly: true
           volumes:
+            # The script (this file) + teams.json / agent.json (charts/ai-gateway)
+            # side by side in /bootstrap.
             - name: bootstrap
-              configMap:
-                name: litellm-bootstrap
+              projected:
+                sources:
+                  - configMap:
+                      name: litellm-bootstrap
+                  - configMap:
+                      name: litellm-bootstrap-config

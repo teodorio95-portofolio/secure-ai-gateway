@@ -2,7 +2,16 @@
 # Prove the AI network cage with throwaway curl pods that carry the same
 # labels as the real workloads, so the same CiliumNetworkPolicies apply.
 # Each line: what was tried, what we expect, what happened.
+#
+# PROFILE=cloud: no ai-models zone; the gateway must reach all three provider
+# APIs and nothing else.
 set -uo pipefail
+
+PROFILE="${PROFILE:-local}"
+case "$PROFILE" in
+  local|cloud) ;;
+  *) echo "PROFILE must be local or cloud" >&2; exit 2 ;;
+esac
 
 IMAGE="curlimages/curl:8.23.0@sha256:11e64e28c5f58c8d93ee95fcf22ac055f48b0bc440e0ce7d8013bbb5ad6aa8ac"
 FAILED=0
@@ -43,10 +52,16 @@ GATEWAY="app.kubernetes.io/name=litellm"
 
 check "agent -> internet (example.com)"        ai-agents  "$AGENT"   https://example.com BLOCKED
 check "agent -> gateway (LiteLLM :4000)"       ai-agents  "$AGENT"   http://litellm.ai-gateway.svc.cluster.local:4000/health/liveliness REACHABLE
-check "agent -> Ollama directly (bypass)"      ai-agents  "$AGENT"   http://ollama.ai-models.svc.cluster.local:11434/ BLOCKED
 check "agent -> Kubernetes API"                ai-agents  "$AGENT"   https://kubernetes.default.svc/version BLOCKED
 check "gateway -> api.anthropic.com (allowed)" ai-gateway "$GATEWAY" https://api.anthropic.com/ REACHABLE
 check "gateway -> example.com (not allowed)"   ai-gateway "$GATEWAY" https://example.com BLOCKED
-check "models zone -> internet (ollama.com)"   ai-models  "ai.role=netpol-probe" https://ollama.com BLOCKED
+if [[ "$PROFILE" == cloud ]]; then
+  check "gateway -> api.openai.com (allowed)"    ai-gateway "$GATEWAY" https://api.openai.com/ REACHABLE
+  check "gateway -> Gemini API (allowed)"        ai-gateway "$GATEWAY" https://generativelanguage.googleapis.com/ REACHABLE
+  check "gateway -> www.googleapis.com (not)"    ai-gateway "$GATEWAY" https://www.googleapis.com/ BLOCKED
+else
+  check "agent -> Ollama directly (bypass)"       ai-agents  "$AGENT"   http://ollama.ai-models.svc.cluster.local:11434/ BLOCKED
+  check "models zone -> internet (ollama.com)"   ai-models  "ai.role=netpol-probe" https://ollama.com BLOCKED
+fi
 
 exit "$FAILED"

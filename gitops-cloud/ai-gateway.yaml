@@ -1,0 +1,31 @@
+# Cloud variant of gitops/ai-gateway.yaml. LiteLLM gateway zone (ai-gateway ns), cloud profile: provider FQDNs,
+# no Ollama egress, the cloud teams.
+# Replaces the original in the cloud app-of-apps
+# (bootstrap/secure-k8s-lab/secure-ai-gateway-cloud.yaml).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-gateway
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+    targetRevision: HEAD
+    path: charts/ai-gateway
+    helm:
+      valueFiles:
+        - values.yaml
+        - values-cloud.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    # The chart templates the namespace itself (with the PSA labels).
+    namespace: ai-gateway
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

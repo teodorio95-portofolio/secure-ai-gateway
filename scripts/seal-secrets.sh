@@ -9,9 +9,10 @@
 # ROTATE=1 re-seals everything with fresh values (wipe the PVCs alongside).
 #
 # Optional paid providers are opt-in: WITH_PROVIDERS=1 seals whichever of
-# ANTHROPIC_API_KEY / OPENAI_API_KEY is set into llm-provider-keys (re-sealed on
-# every such run). Opt-in so a key that merely happens to be in your shell is
-# never picked up. Without it the lab runs on the local model only.
+# ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY is set into
+# llm-provider-keys (re-sealed on every such run). Opt-in so a key that merely
+# happens to be in your shell is never picked up. Without it the lab runs on the
+# local model only; the cloud profile needs it.
 set -euo pipefail
 
 CERT="${CERT:-secrets/sealing-cert.pem}"
@@ -93,9 +94,11 @@ fi
 providers=()
 [[ -n "${ANTHROPIC_API_KEY:-}" ]] && providers+=("ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY")
 [[ -n "${OPENAI_API_KEY:-}" ]] && providers+=("OPENAI_API_KEY=$OPENAI_API_KEY")
+[[ -n "${GEMINI_API_KEY:-}" ]] && providers+=("GEMINI_API_KEY=$GEMINI_API_KEY")
 if ((${#providers[@]} == 0)); then
-  echo "WITH_PROVIDERS=1 but neither ANTHROPIC_API_KEY nor OPENAI_API_KEY is set" >&2
+  echo "WITH_PROVIDERS=1 but none of ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY is set" >&2
   exit 1
 fi
 seal ai-gateway llm-provider-keys "${providers[@]}" >"$OUT/ai-gateway-llm-provider-keys.yaml"
 echo "sealed  $OUT/ai-gateway-llm-provider-keys.yaml (${#providers[@]} provider key(s))"
+echo "After the SealedSecret syncs, run: kubectl -n ai-gateway rollout restart deploy/litellm"
