@@ -160,6 +160,12 @@ are read at pod startup. After the SealedSecret syncs, run
 `make gateway-restart` (or `kubectl -n ai-gateway rollout restart deploy/litellm`)
 and wait for the proxy to become ready. Repeat after rotating provider keys.
 
+The cloud profile needs no `make build-images`: the MCP server and demo agent
+are pulled from GHCR (`ghcr.io/teodorio95-portofolio/secure-ai-gateway/*`,
+linux/amd64), published by `.github/workflows/images.yml` on every push that
+touches `images/mcp-server` or `images/demo-agent`. Bump the tag in the
+workflow matrix and in `charts/ai-agents/values-cloud.yaml` together.
+
 After changing `teams` or `agentKey` in the gateway chart values, let the
 `ai-gateway` Application sync its ConfigMap, then run `make gateway-bootstrap`.
 A ConfigMap-only change does not trigger the LiteLLM PostSync Job.
