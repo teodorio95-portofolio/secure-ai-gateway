@@ -31,7 +31,7 @@ flowchart LR
 | `litellm-postgres` | ai-gateway | `username`, `password` | our Postgres + LiteLLM `db.useExisting` |
 | `agent-virtual-key` | ai-gateway **and** ai-agents | `api-key` | bootstrap Job registers it; the demo agent presents it |
 | `phoenix-secret` | ai-observability | `PHOENIX_SECRET`, `PHOENIX_ADMIN_SECRET`, … | Arize Phoenix auth (phase 4) |
-| `llm-provider-keys` | ai-gateway | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` | **optional** in the default profile (paid aliases fall back to the local model); **required** in the cloud profile |
+| `llm-provider-keys` | ai-gateway | `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `DEEPSEEK_API_KEY` | **optional** in the default profile (paid aliases fall back to the local model); **required** in the cloud profile |
 
 The agent key is one value sealed twice, once per namespace, so neither side
 needs RBAC to read the other namespace's Secrets.

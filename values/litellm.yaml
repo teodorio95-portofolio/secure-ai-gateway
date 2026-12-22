@@ -59,12 +59,12 @@ extraEnvVars:
         name: llm-provider-keys
         key: OPENAI_API_KEY
         optional: true
-  # Cloud profile (values/litellm-cloud.yaml): Gemini API, pay-per-use key.
-  - name: GEMINI_API_KEY
+  # Cloud profile (values/litellm-cloud.yaml): DeepSeek API, pay-per-use key.
+  - name: DEEPSEEK_API_KEY
     valueFrom:
       secretKeyRef:
         name: llm-provider-keys
-        key: GEMINI_API_KEY
+        key: DEEPSEEK_API_KEY
         optional: true
 
 podLabels:

@@ -22,7 +22,7 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 
 - `charts/` — custom zone charts (`ai-gateway`, `ai-models`, `ai-observability`, `ai-agents`)
 - `gitops/` — child ArgoCD Application manifests (sync-waves -1 to 1)
-- `gitops-cloud/` + `*/values-cloud.yaml` + `values/litellm-cloud.yaml` — cloud profile overlays (Anthropic, OpenAI, Gemini APIs; no Ollama)
+- `gitops-cloud/` + `*/values-cloud.yaml` + `values/litellm-cloud.yaml` — cloud profile overlays (Anthropic, OpenAI, DeepSeek APIs; no Ollama)
 - `images/` — Dockerfiles for Ollama (`qwen2.5:1.5b`), demo agent, and MCP server
 - `policies/kyverno/` — AI-specific admission policies (no SA token, no provider secrets in agents)
 - `secrets/` — public sealing certificate and encrypted SealedSecrets
