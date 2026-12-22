@@ -25,6 +25,7 @@ Built phase by phase; each phase is reviewed before the next one starts.
 | 5 | Demo agent + MCP server | ✅ |
 | 6 | Cilium FQDN egress + AI-specific Kyverno policies | ✅ |
 | 7 | CI + docs | ✅ |
+| 8 | Cloud profile: provider APIs only, declarative teams, red-team key | ✅ |
 
 ## Architecture
 
@@ -124,6 +125,35 @@ make gateway-ui       # http://localhost:4000/ui (admin: the master key)
 
 Why it's built this way: [docs/architecture.md](docs/architecture.md#phase-3-the-gateway).
 
+### Cloud profile (provider APIs only)
+
+The default profile above is keyless by design. The **cloud profile** runs the
+same platform with pay-per-use provider APIs only: no in-cluster model, no
+fallback to one, no Ollama route in the gateway's cage.
+
+| Alias | Provider | Falls back to |
+|-------|----------|---------------|
+| `default` | Anthropic API | `gemini`, then `cheap` |
+| `cheap` | OpenAI API | `gemini` |
+| `gemini` | Gemini API | `cheap` |
+
+Four fictional teams (`payments`, `engineering`, `support`, `security`) share a
+$10 monthly ceiling, declared in
+[charts/ai-gateway/values-cloud.yaml](charts/ai-gateway/values-cloud.yaml).
+
+```bash
+# provider keys from each console, with billing on; never committed in clear
+WITH_PROVIDERS=1 ANTHROPIC_API_KEY=… OPENAI_API_KEY=… GEMINI_API_KEY=… make seal-secrets
+make wire-lab-cloud              # instead of wire-lab; commit + push in secure-k8s-lab
+PROFILE=cloud make gateway-test  # a few 16-token calls, a fraction of a cent
+PROFILE=cloud make verify-ai-netpol
+make gateway-key                 # team-security key for ai-security-lab → ~/.config/…
+```
+
+Set a monthly budget alert in every provider console as well: the gateway caps
+what goes through it, the provider caps the key itself. Security testing of the
+platform: [docs/security-validation.md](docs/security-validation.md).
+
 ## Agents, tools and traces
 
 The demo agent (`ai-agents`) is an OpenAI-compatible client with exactly two
@@ -148,7 +178,7 @@ the attacker wants.
 | call the model directly, skipping the gateway | **Blocked** — Ollama accepts the LiteLLM pods only |
 | burn money with the agent's key | **Capped** — the key's own budget, then the team's; RPM/TPM limits; every call traced |
 | use a paid model the team isn't allowed | **403** — keys are scoped to aliases (`gateway-test`) |
-| pivot through the gateway to any host | **Blocked** — LiteLLM's egress is an FQDN allowlist (`api.anthropic.com`, `api.openai.com`) |
+| pivot through the gateway to any host | **Blocked** — LiteLLM's egress is an FQDN allowlist (`api.anthropic.com`, `api.openai.com`; plus `generativelanguage.googleapis.com` in the cloud profile) |
 | drop a shell in the agent | Contained by all of the above; Falco rules in [docs/falco/](docs/falco/ai-agent-rules.yaml) alert on it (see ⚠️) |
 
 What it **can** do: spend the agent key's remaining budget on the models that
@@ -160,7 +190,7 @@ key allows, and read the two fake tools' data — by design, that's the agent's 
 |---------|-----|
 | Cost governance | per-team and per-key budgets, internal chargeback rate for the local model |
 | Abuse / noisy neighbours | RPM/TPM limits per team and per key |
-| Provider failover | `default` → `cheap` → `local` router fallbacks |
+| Provider failover | `default` → `cheap` → `local` router fallbacks; cross-provider only in the cloud profile |
 | Least privilege | virtual keys scoped to aliases; agents hold one key, no SA token |
 | Network isolation | four default-deny zones, CiliumNetworkPolicies, FQDN egress allowlist |
 | Audit / observability | Phoenix traces per call, Prometheus metrics, LiteLLM spend logs |
@@ -175,7 +205,8 @@ secure-ai-gateway/
 ├── Makefile                     # lifecycle + verification targets
 ├── bootstrap/
 │   └── secure-k8s-lab/
-│       └── secure-ai-gateway.yaml  # the one Application added to secure-k8s-lab
+│       ├── secure-ai-gateway.yaml  # the one Application added to secure-k8s-lab
+│       └── secure-ai-gateway-cloud.yaml  # same, cloud profile
 ├── gitops/                      # child ArgoCD Applications
 │   ├── sealed-secrets.yaml      # controller in kube-system (wave -1)
 │   ├── ai-gateway.yaml          # one per zone (wave 0)
@@ -185,20 +216,23 @@ secure-ai-gateway/
 │   ├── ai-policies.yaml         # AI Kyverno guardrails (wave -1)
 │   ├── ai-secrets.yaml          # syncs secrets/sealed/
 │   └── litellm.yaml             # the gateway (wave 1)
+├── gitops-cloud/                # cloud-profile overrides of ai-gateway, ai-agents, litellm
 ├── charts/                      # our own minimal charts: each zone carries its cage
-│   ├── ai-gateway/
+│   ├── ai-gateway/              # also the teams/agent key (values*.yaml `teams`)
 │   ├── ai-models/
 │   ├── ai-observability/
 │   └── ai-agents/
-├── values/                      # our values for upstream charts (Sealed Secrets, LiteLLM, Phoenix)
+├── values/                      # our values for upstream charts (Sealed Secrets, LiteLLM, Phoenix);
+│                                # litellm-cloud.yaml = the cloud profile's aliases
 ├── images/                      # Dockerfiles for the MCP server, agent, Ollama+model
 ├── secrets/                     # public sealing cert + SealedSecrets (ciphertext only)
 ├── policies/kyverno/            # AI-specific guardrails (Audit) + kyverno tests
 ├── scripts/                     # lint.sh (same gate locally and in CI), seal-secrets.sh,
-│                                # gateway-test.sh, verify-ai-netpol.sh
+│                                # gateway-test.sh, verify-ai-netpol.sh, new-virtual-key.sh
 ├── .github/workflows/           # CI: helm lint + kubeconform, gitleaks, kyverno test, Trivy, markdownlint
 └── docs/
     ├── architecture.md          # design decisions and trade-offs
+    ├── security-validation.md   # what is tested, by what, against which profile
     └── falco/                   # AI-agent rules for runtime-security's Falco
 ```
 

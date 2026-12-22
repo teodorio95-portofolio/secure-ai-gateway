@@ -1,0 +1,49 @@
+# Cloud profile (gitops-cloud/ai-gateway.yaml): pay-per-use provider APIs
+# only. Pairs with values/litellm-cloud.yaml, which defines the aliases below.
+
+litellm:
+  # -- The three provider APIs of the cloud profile; nothing else on 443.
+  providerFQDNs:
+    - api.anthropic.com
+    - api.openai.com
+    - generativelanguage.googleapis.com
+
+models:
+  # -- No in-cluster model: drop the egress rule towards Ollama.
+  enabled: false
+
+# -- Fictional teams with small monthly budgets (USD): the sum stays at $10.
+# `team-security` runs the red-team scans (ai-security-lab), so it gets the
+# cheap aliases with a token budget sized for a scan, not the strongest model.
+teams:
+  - team_alias: team-payments
+    max_budget: 3.0
+    budget_duration: 30d
+    tpm_limit: 20000
+    rpm_limit: 30
+    models: [default, cheap, gemini]
+  - team_alias: team-engineering
+    max_budget: 3.0
+    budget_duration: 30d
+    tpm_limit: 20000
+    rpm_limit: 30
+    models: [default, cheap, gemini]
+  - team_alias: team-support
+    max_budget: 1.0
+    budget_duration: 30d
+    tpm_limit: 5000
+    rpm_limit: 10
+    models: [cheap, gemini]
+  - team_alias: team-security
+    max_budget: 3.0
+    budget_duration: 30d
+    tpm_limit: 50000
+    rpm_limit: 20
+    models: [cheap, gemini]
+
+agentKey:
+  key_alias: demo-agent
+  team_alias: team-support
+  models: [cheap, gemini]
+  max_budget: 0.5
+  rpm_limit: 10

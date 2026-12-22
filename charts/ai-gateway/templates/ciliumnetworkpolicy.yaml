@@ -6,7 +6,7 @@
 # migrations Job runs as a PreSync hook and must already reach Postgres.
 #
 # LiteLLM: called by the bootstrap Job and by ai.role=agent pods in ai-agents;
-# talks to Postgres, Ollama, Phoenix, DNS and the provider FQDN allowlist only.
+# talks to Postgres, Ollama (unless models.enabled=false), Phoenix, DNS and the provider FQDN allowlist only.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -37,6 +37,7 @@ spec:
         - ports:
             - port: "5432"
               protocol: TCP
+    {{- if .Values.models.enabled }}
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: {{ .Values.models.namespace }}
@@ -45,6 +46,7 @@ spec:
         - ports:
             - port: {{ .Values.models.port | quote }}
               protocol: TCP
+    {{- end }}
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: {{ .Values.observability.namespace }}
