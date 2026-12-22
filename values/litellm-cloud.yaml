@@ -14,6 +14,16 @@ proxy_config:
       litellm_params:
         model: anthropic/claude-sonnet-5-5
         api_key: os.environ/ANTHROPIC_API_KEY
+    # -- Anthropic's top tier, opt-in per team (no fallback: pick it on purpose).
+    - model_name: opus
+      litellm_params:
+        model: anthropic/claude-opus-5-5
+        api_key: os.environ/ANTHROPIC_API_KEY
+    # -- Anthropic's fast, low-cost tier.
+    - model_name: haiku
+      litellm_params:
+        model: anthropic/claude-haiku-5-5
+        api_key: os.environ/ANTHROPIC_API_KEY
     # -- Low-cost model on a second provider.
     - model_name: cheap
       litellm_params:
