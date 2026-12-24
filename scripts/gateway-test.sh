@@ -38,7 +38,8 @@ cleanup() {
 trap cleanup EXIT
 for _ in $(seq 1 30); do curl -s -o /dev/null "$URL/health/liveliness" && break; sleep 1; done
 
-# chat <key> <model>: prints "<http status> <served model or error type> <attempted fallbacks>"
+# chat <key> <model>: prints HTTP status, response model/error, fallback count,
+# and the served deployment ID reported by LiteLLM.
 chat() {
   # A header that is harmless when there is no key (bash 3.2 + set -u dislikes
   # empty arrays).
@@ -48,10 +49,11 @@ chat() {
     -H "$auth" -H 'Content-Type: application/json' \
     -d "{\"model\": \"$2\", \"max_tokens\": 16, \"messages\": [{\"role\": \"user\", \"content\": \"Say pong.\"}]}" \
     >/tmp/gw-code.$$
-  local served fb
+  local served fb deployment_id
   served=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("model") or (d.get("error") or {}).get("type") or "-")' /tmp/gw-body.$$ 2>/dev/null || echo -)
-  fb=$(grep -i '^x-litellm-attempted-fallbacks:' /tmp/gw-head.$$ | tr -d '\r' | awk '{print $2}')
-  echo "$(cat /tmp/gw-code.$$) ${served} ${fb:-0}"
+  fb=$(awk 'tolower($1) == "x-litellm-attempted-fallbacks:" {sub(/\r$/, "", $2); print $2; exit}' /tmp/gw-head.$$)
+  deployment_id=$(awk 'tolower($1) == "x-litellm-model-id:" {sub(/\r$/, "", $2); print $2; exit}' /tmp/gw-head.$$)
+  echo "$(cat /tmp/gw-code.$$) ${served} ${fb:-0} ${deployment_id:--}"
   rm -f /tmp/gw-body.$$ /tmp/gw-head.$$ /tmp/gw-code.$$
 }
 
@@ -75,7 +77,7 @@ result=0; [[ ${r%% *} == 401 ]] || result=1; check "no key -> 401" "$result" "($
 
 r=$(chat "$AGENT" "$OPEN")
 if [[ $PROFILE == cloud ]]; then
-  read -r code served fb <<<"$r"
+  read -r code served fb deployment_id <<<"$r"
   result=0; [[ $code == 200 && $fb == 0 ]] || result=1; check "agent key, model cheap -> 200, no fallback" "$result" "($r)"
 else
   result=0; [[ ${r%% *} == 200 ]] || result=1; check "agent key, model $OPEN -> 200" "$result" "($r)"
@@ -88,7 +90,7 @@ if [[ $PROFILE == local ]]; then
   PAID=$(new_key team-payments '"models": ["default", "cheap", "local"]')
   TMP_KEYS+=("$PAID")
   r=$(chat "$PAID" default)
-  read -r code served fb <<<"$r"
+  read -r code served fb deployment_id <<<"$r"
   result=0; [[ $code == 200 && $served == *qwen* ]] || result=1; check "paid alias, no provider key -> served by local" "$result" "($r)"
 else
   # The master sees every alias; the agent's model scope cannot hide local.
@@ -98,16 +100,41 @@ else
   else
     check "model local -> absent (no in-cluster model)" 1 "(inventory failed or local exists)"
   fi
-  DEEPSEEK=$(new_key team-security '"models": ["deepseek"], "max_budget": 0.01')
-  TMP_KEYS+=("$DEEPSEEK")
-  r=$(chat "$DEEPSEEK" deepseek)
-  read -r code served fb <<<"$r"
-  result=0; [[ $code == 200 && $fb == 0 && $served == *deepseek* ]] || result=1; check "team-security key, model deepseek -> 200, no fallback" "$result" "($r)"
-  ANTHROPIC=$(new_key team-payments '"models": ["default"], "max_budget": 0.01')
-  TMP_KEYS+=("$ANTHROPIC")
-  r=$(chat "$ANTHROPIC" default)
-  read -r code served fb <<<"$r"
-  result=0; [[ $code == 200 && $fb == 0 && $served == *claude* ]] || result=1; check "team-payments key, model default -> 200, no fallback" "$result" "($r)"
+  # LiteLLM can echo the requested alias in the body. The response header
+  # identifies the serving deployment, which /v1/model/info maps to an alias
+  # and a provider-qualified model.
+  if inventory=$(curl -sf "$URL/v1/model/info" -H "Authorization: Bearer $MASTER"); then
+    ENGINEERING=$(new_key team-engineering '"models": ["default", "opus", "haiku", "fable", "cheap"], "max_budget": 0.01')
+    DEEPSEEK=$(new_key team-security '"models": ["deepseek"], "max_budget": 0.01')
+    TMP_KEYS+=("$ENGINEERING" "$DEEPSEEK")
+    while read -r alias expected; do
+      key=$ENGINEERING
+      [[ $alias == deepseek ]] && key=$DEEPSEEK
+      r=$(chat "$key" "$alias")
+      read -r code served fb deployment_id <<<"$r"
+      actual=$(python3 -c '
+import json
+import sys
+
+deployment = next((entry for entry in json.load(sys.stdin)["data"]
+                   if str(entry["model_info"]["id"]) == sys.argv[1]), None)
+if deployment:
+    print(deployment["model_name"], deployment["litellm_params"]["model"])
+' "$deployment_id" <<<"$inventory") || actual=""
+      result=0
+      [[ $code == 200 && $fb == 0 && $actual == "$alias $expected" ]] || result=1
+      check "cloud alias $alias -> $expected" "$result" "($r; deployment: ${actual:-unknown})"
+    done <<'MODELS'
+default anthropic/claude-sonnet-5-5
+opus anthropic/claude-opus-5-5
+haiku anthropic/claude-haiku-5-5
+fable anthropic/claude-fable-5-2
+cheap openai/gpt-6-luna
+deepseek deepseek/deepseek-flash
+MODELS
+  else
+    check "cloud deployment inventory" 1 "(GET /v1/model/info failed)"
+  fi
 fi
 
 TINY=$(new_key team-payments "\"models\": [\"$OPEN\"], \"max_budget\": 0.000001")
