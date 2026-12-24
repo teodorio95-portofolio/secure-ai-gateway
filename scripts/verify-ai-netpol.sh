@@ -4,7 +4,7 @@
 # Each line: what was tried, what we expect, what happened.
 #
 # PROFILE=cloud: no ai-models zone; the gateway must reach all three provider
-# APIs and nothing else.
+# APIs. Both profiles route MCP through the gateway.
 set -uo pipefail
 
 PROFILE="${PROFILE:-local}"
@@ -48,8 +48,11 @@ check() {
 }
 
 AGENT="ai.role=agent"
-GATEWAY="app.kubernetes.io/name=litellm"
+GATEWAY="app.kubernetes.io/name=litellm,ai.role=gateway"
+MCP_URL="http://mcp-server.ai-agents.svc.cluster.local:8000/mcp"
 
+check "agent -> MCP directly (:8000)"         ai-agents  "$AGENT"   "$MCP_URL" BLOCKED
+check "gateway -> MCP (:8000)"                ai-gateway "$GATEWAY" "$MCP_URL" REACHABLE
 check "agent -> internet (example.com)"        ai-agents  "$AGENT"   https://example.com BLOCKED
 check "agent -> gateway (LiteLLM :4000)"       ai-agents  "$AGENT"   http://litellm.ai-gateway.svc.cluster.local:4000/health/liveliness REACHABLE
 check "agent -> Kubernetes API"                ai-agents  "$AGENT"   https://kubernetes.default.svc/version BLOCKED

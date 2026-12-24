@@ -29,6 +29,8 @@ teams:
     rpm_limit: 30
     models: [default, opus, haiku, fable, cheap, deepseek]
   - team_alias: team-support
+    object_permission:
+      mcp_servers: [support-mcp]
     max_budget: 1.0
     budget_duration: 30d
     tpm_limit: 5000
@@ -44,6 +46,8 @@ teams:
 agentKey:
   key_alias: demo-agent
   team_alias: team-support
+  object_permission:
+    mcp_servers: [support-mcp]
   models: [cheap, deepseek]
   max_budget: 0.5
   rpm_limit: 10
