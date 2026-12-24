@@ -1,6 +1,6 @@
 # LiteLLM 1.115 + MCP gateway
 
-Status: approved (by the user, 2026-12-24)
+Status: done (2026-12-24)
 Branch: feat/litellm-1115-mcp-gateway   Base: main (then cherry-pick to `homelab`)
 
 ## Goal
@@ -138,7 +138,7 @@ prices, and move `deepseek` to the non-deprecated `deepseek/deepseek-flash`.
 | T5b | Phase B docs: MCP gateway section in README | AC6 | README.md | markdownlint | verified |
 | T10 | Phase B review fix: README diagram + security table show the gateway-only MCP path | AC6, AC7a | README.md | markdownlint | verified |
 | T11 | Phase B review fix: demo-agent 0.2.0 in local values + Makefile | AC6 | charts/ai-agents/values.yaml, Makefile | `make lint` | verified |
-| T6b | Phase B live (claude): image published, merge, sync, AC6–AC7 checks | AC6, AC7 | cluster | AC commands | todo |
+| T6b | Phase B live (claude): image published, merge, sync, AC6–AC7 checks | AC6, AC7 | cluster | AC commands | verified |
 
 ## Open questions
 
@@ -148,3 +148,4 @@ prices, and move `deepseek` to the non-deprecated `deepseek/deepseek-flash`.
 ## Log
 
 - 2026-12-24: Phase A live on homelab (#19/#20). ~17 min downtime: a stale auto-sync (old chart + new values) and ArgoCD's 90s git-fetch timeout on the BerriAI/litellm repo (raised by hand; T9 removes the fetch).
+- 2026-12-24: chart vendored (#21/#22), ArgoCD timeout overrides reverted. Phase B live (#23/#24): agent tools only via LiteLLM `/mcp/` (support-mcp), verify-ai-netpol 10/10, no/invalid key 401, keys without MCP permission see no tools and calls fail. Note: LiteLLM 1.115 also lists a built-in `artifacts` MCP server.
