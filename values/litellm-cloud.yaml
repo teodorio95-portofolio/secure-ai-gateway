@@ -1,4 +1,4 @@
-# Cloud profile for the upstream litellm-helm chart (gitops-cloud/litellm.yaml,
+# Cloud profile for the upstream litellm chart (gitops-cloud/litellm.yaml,
 # on top of values/litellm.yaml + values/litellm-bootstrap.yaml).
 #
 # Every alias is a pay-per-use provider API behind its own key in the
@@ -7,39 +7,46 @@
 # tries another provider, and when all fail the caller gets the error.
 # Spend is capped by the team budgets in charts/ai-gateway/values-cloud.yaml;
 # set a monthly budget alert in each provider console as the outer limit.
-proxy_config:
-  model_list:
-    # -- Strongest model, for the teams that pay for it.
-    - model_name: default
-      litellm_params:
-        model: anthropic/claude-sonnet-5-5
-        api_key: os.environ/ANTHROPIC_API_KEY
-    # -- Anthropic's top tier, opt-in per team (no fallback: pick it on purpose).
-    - model_name: opus
-      litellm_params:
-        model: anthropic/claude-opus-5-5
-        api_key: os.environ/ANTHROPIC_API_KEY
-    # -- Anthropic's fast, low-cost tier.
-    - model_name: haiku
-      litellm_params:
-        model: anthropic/claude-haiku-5-5
-        api_key: os.environ/ANTHROPIC_API_KEY
-    # -- Low-cost model on a second provider.
-    - model_name: cheap
-      litellm_params:
-        model: openai/gpt-6-luna
-        api_key: os.environ/OPENAI_API_KEY
-    # -- Third provider (DeepSeek API, key from the DeepSeek console with billing on).
-    - model_name: deepseek
-      litellm_params:
-        model: deepseek/deepseek-v4-flash
-        api_key: os.environ/DEEPSEEK_API_KEY
-  router_settings:
-    # Provider failover across clouds only.
-    fallbacks:
-      - default: [deepseek, cheap]
-      - deepseek: [cheap]
-      - cheap: [deepseek]
-    num_retries: 1
-    # Hosted APIs answer in seconds; fail over instead of waiting.
-    timeout: 60
+gateway:
+  config:
+    proxy_config:
+      model_list:
+        # -- Strongest model, for the teams that pay for it.
+        - model_name: default
+          litellm_params:
+            model: anthropic/claude-sonnet-5-5
+            api_key: os.environ/ANTHROPIC_API_KEY
+        # -- Anthropic's top tier, opt-in per team (no fallback: pick it on purpose).
+        - model_name: opus
+          litellm_params:
+            model: anthropic/claude-opus-5-5
+            api_key: os.environ/ANTHROPIC_API_KEY
+        # -- Anthropic's fast, low-cost tier.
+        - model_name: haiku
+          litellm_params:
+            model: anthropic/claude-haiku-5-5
+            api_key: os.environ/ANTHROPIC_API_KEY
+        # -- Opt-in Anthropic tier without a fallback.
+        - model_name: fable
+          litellm_params:
+            model: anthropic/claude-fable-5-2
+            api_key: os.environ/ANTHROPIC_API_KEY
+        # -- Low-cost model on a second provider.
+        - model_name: cheap
+          litellm_params:
+            model: openai/gpt-6-luna
+            api_key: os.environ/OPENAI_API_KEY
+        # -- Third provider (DeepSeek API, key from the DeepSeek console with billing on).
+        - model_name: deepseek
+          litellm_params:
+            model: deepseek/deepseek-flash
+            api_key: os.environ/DEEPSEEK_API_KEY
+      router_settings:
+        # Provider failover across clouds only.
+        fallbacks:
+          - default: [deepseek, cheap]
+          - deepseek: [cheap]
+          - cheap: [deepseek]
+        num_retries: 1
+        # Hosted APIs answer in seconds; fail over instead of waiting.
+        timeout: 60

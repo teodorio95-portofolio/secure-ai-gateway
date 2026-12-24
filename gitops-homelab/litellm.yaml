@@ -14,9 +14,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: ghcr.io/berriai
-      chart: litellm-helm
-      targetRevision: 1.106.2
+    - repoURL: https://github.com/BerriAI/litellm.git
+      path: litellm/deploy/helm/litellm
+      targetRevision: ef506e3adba5ac880e315514593d6fa479cfe146 # v1.115.0
       helm:
         releaseName: litellm
         valueFiles:
@@ -24,7 +24,6 @@ spec:
           - $sag/values/litellm-bootstrap.yaml
           - $sag/values/litellm-homelab.yaml
     - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
-      # Switch to HEAD once the homelab branch is merged.
       targetRevision: homelab
       ref: sag
   destination:
