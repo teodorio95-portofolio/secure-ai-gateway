@@ -1,7 +1,5 @@
-# Homelab variant of gitops-cloud/litellm.yaml (read from the `homelab`
-# branch; switch to HEAD once it is merged). Cloud variant of gitops/litellm.yaml: same chart and values, plus
-# values/litellm-cloud.yaml (provider aliases only, no local fallback).
-# LiteLLM proxy (multi-source: upstream OCI chart + our values).
+# Homelab variant of gitops-cloud/litellm.yaml, with values from `homelab`.
+# LiteLLM proxy (multi-source: upstream Git chart + our cloud values).
 # Its Postgres, secrets and network cage come from earlier waves; the chart's
 # Prisma migrations Job runs as PreSync, our bootstrap Job as PostSync.
 apiVersion: argoproj.io/v1alpha1
@@ -17,9 +15,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: ghcr.io/berriai
-      chart: litellm-helm
-      targetRevision: 1.106.2
+    - repoURL: https://github.com/BerriAI/litellm.git
+      path: litellm/deploy/helm/litellm
+      targetRevision: ef506e3adba5ac880e315514593d6fa479cfe146 # v1.115.0
       helm:
         releaseName: litellm
         valueFiles:

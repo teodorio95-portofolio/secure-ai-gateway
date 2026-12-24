@@ -95,14 +95,14 @@ extraResources:
           automountServiceAccountToken: false
           securityContext:
             runAsNonRoot: true
-            runAsUser: 65534
-            runAsGroup: 65534
+            runAsUser: 65532
+            runAsGroup: 65532
             seccompProfile:
               type: RuntimeDefault
           containers:
             - name: bootstrap
               # The proxy's own image: Python is already there, no extra pull.
-              image: ghcr.io/berriai/litellm-non_root:v1.106.2@sha256:07fabea33dfc2b127e865c03112dfc76936334b29028ec05cdd355af2385dc04
+              image: ghcr.io/berriai/litellm:v1.115.0@sha256:985c86adab944dc7d8dc88ff8a1b8d325c221b196c965ab1747f29eb5a33fc07
               imagePullPolicy: IfNotPresent
               command: ["python", "/bootstrap/bootstrap.py"]
               env:

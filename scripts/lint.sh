@@ -32,30 +32,53 @@ done
 echo "==> kubeconform gitops*/ + bootstrap/ + secrets/sealed/ + policies/kyverno/"
 kc gitops gitops-homelab gitops-cloud gitops-homelab-cloud bootstrap secrets/sealed policies/kyverno/*.yaml
 
-# Upstream charts with our values: repo, chart, version and value files are read
-# from the multi-source Applications themselves, so the pins live in one place.
+# Read upstream chart locations, revisions and values from the Applications.
 # Needs network + yq; LINT_UPSTREAM=0 skips it (offline pre-commit runs).
 if [[ "${LINT_UPSTREAM:-1}" == "0" ]]; then
   echo "==> upstream charts: skipped (LINT_UPSTREAM=0)"
   exit 0
 fi
+chart_cache=$(mktemp -d)
+trap 'rm -rf -- "$chart_cache"' EXIT
+
 for app in gitops/*.yaml gitops-homelab/*.yaml gitops-cloud/*.yaml gitops-homelab-cloud/*.yaml; do
-  src='.spec.sources[] | select(has("chart"))'
-  chart=$(yq "$src | .chart" "$app")
-  [[ -n "$chart" ]] || continue
+  # Git charts use external SAG values. The in-repo charts are rendered above.
+  src='.spec.sources[] | select(has("chart") or (has("path") and (.helm.valueFiles // [] | any_c(test("^\\$sag/")))))'
   repo=$(yq "$src | .repoURL" "$app")
+  [[ -n "$repo" ]] || continue
+  chart=$(yq "$src | .chart // \"\"" "$app")
+  chart_path=$(yq "$src | .path // \"\"" "$app")
   version=$(yq "$src | .targetRevision" "$app")
-  release=$(yq "$src | .helm.releaseName // \"$chart\"" "$app")
+  release=$(yq "$src | .helm.releaseName // .chart // \"\"" "$app")
+  release=${release:-${chart_path##*/}}
   ns=$(yq '.spec.destination.namespace' "$app")
-  args=()
+  args=(-n "$ns")
+  value_files=$(yq "$src | .helm.valueFiles[]" "$app")
   while read -r vf; do
+    [[ -n "$vf" ]] || continue
     args+=(-f "${vf#\$sag/}")
-  done < <(yq "$src | .helm.valueFiles[]" "$app")
-  if [[ "$repo" == http* ]]; then
-    ref=(--repo "$repo" "$chart")
+  done <<< "$value_files"
+  if [[ -n "$chart" ]]; then
+    args+=(--version "$version")
+    if [[ "$repo" == http* ]]; then
+      args+=(--repo "$repo")
+    else
+      chart="oci://$repo/$chart"
+    fi
   else
-    ref=("oci://$repo/$chart")
+    cache_key=$(printf '%s\n' "$repo" "$version" | git hash-object --stdin)
+    git_dir="$chart_cache/$cache_key.git"
+    checkout="$chart_cache/$cache_key"
+    if [[ ! -d "$git_dir" ]]; then
+      git init --quiet --bare "$git_dir"
+      git --git-dir="$git_dir" fetch --quiet --depth=1 --no-tags "$repo" "$version"
+      mkdir "$checkout"
+    fi
+    chart="$checkout/$chart_path"
+    if [[ ! -f "$chart/Chart.yaml" ]]; then
+      git --git-dir="$git_dir" archive FETCH_HEAD -- "$chart_path" | tar -xf - -C "$checkout"
+    fi
   fi
-  echo "==> kubeconform $chart $version (from $app)"
-  helm template "$release" "${ref[@]}" --version "$version" -n "$ns" "${args[@]}" | kc -
+  echo "==> kubeconform $release $version (from $app)"
+  helm template "$release" "$chart" "${args[@]}" | kc -
 done
