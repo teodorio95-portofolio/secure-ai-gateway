@@ -1,4 +1,4 @@
-# LiteLLM proxy (multi-source: upstream Git chart + our values).
+# LiteLLM proxy (multi-source: vendored chart + our values).
 # Its Postgres, secrets and network cage come from earlier waves; the chart's
 # Prisma migrations Job runs as PreSync, our bootstrap Job as PostSync.
 apiVersion: argoproj.io/v1alpha1
@@ -14,9 +14,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://github.com/BerriAI/litellm.git
-      path: litellm/deploy/helm/litellm
-      targetRevision: ef506e3adba5ac880e315514593d6fa479cfe146 # v1.115.0
+    - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+      path: charts/vendor/litellm
+      targetRevision: HEAD
       helm:
         releaseName: litellm
         valueFiles:

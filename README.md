@@ -276,13 +276,29 @@ test "$(gh pr view "$upgrade_pr" --json baseRefName -q .baseRefName)" \
   = homelab && gh pr merge "$upgrade_pr" --squash
 
 argocd app get secure-ai-gateway --refresh
+argocd app sync secure-ai-gateway --timeout 300
 kubectl -n argocd get application litellm \
-  -o jsonpath='{.spec.sources[0].targetRevision}{"\n"}'
+  -o jsonpath='{.spec.sources[0]}{"\n"}'
+argocd app get litellm --show-operation
 ```
 
-Wait for the parent app to sync the new child Application. Its chart
-revision must be `ef506e3adba5ac880e315514593d6fa479cfe146`. The child
-sync can fail because the chart adds `app.kubernetes.io/component=proxy`
+Sync the parent first. Confirm the child now points to `charts/vendor/litellm`
+on `homelab`. The [vendored chart](charts/vendor/litellm/VENDORED.md) pins
+the upstream commit and avoids a large Git fetch by Argo CD.
+
+If the parent is already syncing, wait for it to apply the child source.
+If LiteLLM started syncing the old chart with new values before the parent
+updated the source, stop that stale operation. Run this block only in that
+case, after confirming the new source.
+
+```bash
+argocd app terminate-op litellm
+argocd app wait litellm --operation --timeout 300
+argocd app wait ai-gateway --sync --health --timeout 300
+argocd app sync litellm --prune --timeout 600
+```
+
+The child sync can fail because the chart adds `app.kubernetes.io/component=proxy`
 to the existing Deployment's immutable selector. Confirm that error before
 deleting the Deployment. If the migration hook failed, investigate before
 proceeding. The deletion causes a few minutes of gateway downtime.
@@ -358,6 +374,7 @@ test "$(gh pr view "$revert_pr" --json baseRefName -q .baseRefName)" \
   = homelab && gh pr merge "$revert_pr" --squash
 
 argocd app get secure-ai-gateway --refresh
+argocd app sync secure-ai-gateway --timeout 300
 kubectl -n argocd get application litellm \
   -o jsonpath='{.spec.sources[0]}{"\n"}'
 ```

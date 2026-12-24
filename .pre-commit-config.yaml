@@ -13,7 +13,7 @@ repos:
       - id: check-yaml
         args: [--allow-multiple-documents]
         # Helm Go-templates are not valid YAML — skip the rendered templates.
-        exclude: ^charts/[^/]+/templates/
+        exclude: ^charts/(?:vendor/)?[^/]+/templates/
       - id: check-added-large-files
 
   # Markdown linting is handled by the VS Code markdownlint extension and CI
