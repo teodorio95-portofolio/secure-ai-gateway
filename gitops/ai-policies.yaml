@@ -17,8 +17,6 @@ spec:
     repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
     targetRevision: HEAD
     path: policies/kyverno
-    directory:
-      recurse: false
   destination:
     server: https://kubernetes.default.svc
     namespace: kyverno
