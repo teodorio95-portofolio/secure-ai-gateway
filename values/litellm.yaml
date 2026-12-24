@@ -1,115 +1,186 @@
-# Our values for the upstream litellm-helm chart (gitops/litellm.yaml).
+# Our values for the upstream litellm chart (gitops/litellm.yaml).
 # Postgres is ours (charts/ai-gateway), secrets come from SealedSecrets, the
 # network cage lives in charts/ai-gateway (it must exist before the chart's
 # PreSync migrations Job runs).
 
+fullnameOverride: litellm
+
 image:
-  # -- The non-root build of the proxy (uid 65534), pinned by tag + digest.
-  repository: ghcr.io/berriai/litellm-non_root
-  tag: v1.106.2@sha256:07fabea33dfc2b127e865c03112dfc76936334b29028ec05cdd355af2385dc04
+  # -- Unified non-root image (uid 65532).
+  repository: ghcr.io/berriai/litellm
+  tag: v1.115.0
+  digest: sha256:985c86adab944dc7d8dc88ff8a1b8d325c221b196c965ab1747f29eb5a33fc07
   pullPolicy: IfNotPresent
 
-# -- One uvicorn worker: plenty for a lab, and memory scales per worker.
-numWorkers: 1
+monolith:
+  enabled: true
 
-# -- Admin key from the SealedSecret (never chart-generated).
-masterkeySecretName: litellm-masterkey
-masterkeySecretKey: masterkey
+serviceAccounts:
+  gateway:
+    automount: false
 
-db:
-  # -- Our Postgres StatefulSet (charts/ai-gateway), not the bitnamilegacy subchart.
-  useExisting: true
-  deployStandalone: false
-  endpoint: postgres
-  database: litellm
-  secret:
-    name: litellm-postgres
-    usernameKey: username
-    passwordKey: password
+# -- Admin key from the existing SealedSecret.
+masterKey:
+  secretName: litellm-masterkey
+  secretKey: masterkey
+  generate: false
 
-# -- Paid provider keys are optional: with no llm-provider-keys Secret the env
-# vars are simply absent, the paid aliases error, and the router falls back to
-# the local model (the lab runs with zero paid keys).
-extraEnvVars:
-  # Use the cost map bundled in the image instead of fetching it from GitHub
-  # at start-up (egress is blocked anyway; this skips the timeouts).
-  - name: LITELLM_LOCAL_MODEL_COST_MAP
-    value: "True"
-  # Traces → Arize Phoenix (ai-observability), OTLP over HTTP.
-  - name: PHOENIX_COLLECTOR_HTTP_ENDPOINT
-    value: http://phoenix-svc.ai-observability.svc.cluster.local:6006/v1/traces
-  - name: PHOENIX_PROJECT_NAME
-    value: secure-ai-gateway
-  # Phoenix's admin secret doubles as its system bearer token (sealed twice).
-  - name: PHOENIX_API_KEY
-    valueFrom:
-      secretKeyRef:
-        name: phoenix-api-key
-        key: PHOENIX_API_KEY
-        optional: true
-  - name: ANTHROPIC_API_KEY
-    valueFrom:
-      secretKeyRef:
-        name: llm-provider-keys
-        key: ANTHROPIC_API_KEY
-        optional: true
-  - name: OPENAI_API_KEY
-    valueFrom:
-      secretKeyRef:
-        name: llm-provider-keys
-        key: OPENAI_API_KEY
-        optional: true
-  # Cloud profile (values/litellm-cloud.yaml): DeepSeek API, pay-per-use key.
-  - name: DEEPSEEK_API_KEY
-    valueFrom:
-      secretKeyRef:
-        name: llm-provider-keys
-        key: DEEPSEEK_API_KEY
-        optional: true
+database:
+  writer:
+    host: postgres
+    port: 5432
+    dbname: litellm
+    passwordSecret:
+      name: litellm-postgres
+      usernameKey: username
+      passwordKey: password
 
-podLabels:
-  ai.role: gateway
+gateway:
+  # -- One worker: memory use scales per worker.
+  numWorkers: 1
+  hpa:
+    enabled: false
+  service:
+    port: 4000
 
-podSecurityContext:
-  runAsNonRoot: true
-  runAsUser: 65534
-  runAsGroup: 65534
-  fsGroup: 65534
-  seccompProfile:
-    type: RuntimeDefault
+  # -- Paid provider keys are optional: with no llm-provider-keys Secret the env
+  # vars are simply absent, the paid aliases error, and the router falls back to
+  # the local model (the lab runs with zero paid keys).
+  extraEnv:
+    # Use the cost map bundled in the image instead of fetching it from GitHub
+    # at start-up (egress is blocked anyway; this skips the timeouts).
+    - name: LITELLM_LOCAL_MODEL_COST_MAP
+      value: "True"
+    # Traces → Arize Phoenix (ai-observability), OTLP over HTTP.
+    - name: PHOENIX_COLLECTOR_HTTP_ENDPOINT
+      value: http://phoenix-svc.ai-observability.svc.cluster.local:6006/v1/traces
+    - name: PHOENIX_PROJECT_NAME
+      value: secure-ai-gateway
+    # Phoenix's admin secret doubles as its system bearer token (sealed twice).
+    - name: PHOENIX_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: phoenix-api-key
+          key: PHOENIX_API_KEY
+          optional: true
+    - name: ANTHROPIC_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: llm-provider-keys
+          key: ANTHROPIC_API_KEY
+          optional: true
+    - name: OPENAI_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: llm-provider-keys
+          key: OPENAI_API_KEY
+          optional: true
+    # Cloud profile (values/litellm-cloud.yaml): DeepSeek API, pay-per-use key.
+    - name: DEEPSEEK_API_KEY
+      valueFrom:
+        secretKeyRef:
+          name: llm-provider-keys
+          key: DEEPSEEK_API_KEY
+          optional: true
 
-# The chart mounts emptyDirs on /tmp, /.cache and /.npm when the root FS is
-# read-only — but only in the Deployment, not in the migrations Job, whose
-# Python then finds no writable temp dir. `volumes`/`volumeMounts` go into
-# both, so give them a writable /var/tmp (Python's next candidate after /tmp;
-# a second /tmp mount would clash with the chart's in the Deployment).
-volumes:
-  - name: var-tmp
-    emptyDir:
-      sizeLimit: 100Mi
-volumeMounts:
-  - name: var-tmp
-    mountPath: /var/tmp
+  podLabels:
+    ai.role: gateway
 
-securityContext:
-  runAsNonRoot: true
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  capabilities:
-    drop:
-      - ALL
+  podSecurityContext: &litellmPodSecurityContext
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
 
-resources:
-  requests:
-    cpu: 200m
-    memory: 768Mi
-  limits:
-    cpu: "1"
-    memory: 2Gi
+  securityContext: &litellmSecurityContext
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+
+  # The chart leaves scratch mounts to the caller. The image sets HOME=/app,
+  # so its user cache is /app/.cache. Keep the bundled Prisma files intact.
+  volumes: &litellmScratchVolumes
+    - name: tmp
+      emptyDir:
+        sizeLimit: 100Mi
+    - name: cache
+      emptyDir:
+        sizeLimit: 100Mi
+    - name: npm
+      emptyDir:
+        sizeLimit: 100Mi
+  volumeMounts: &litellmScratchMounts
+    - name: tmp
+      mountPath: /tmp
+    - name: cache
+      mountPath: /app/.cache
+    - name: npm
+      mountPath: /.npm
+
+  resources:
+    requests:
+      cpu: 200m
+      memory: 768Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+
+  config:
+    proxy_config:
+      model_list:
+        # -- Best paid model. Needs ANTHROPIC_API_KEY; otherwise falls back.
+        - model_name: default
+          litellm_params:
+            model: anthropic/claude-sonnet-5-5
+            api_key: os.environ/ANTHROPIC_API_KEY
+        # -- Cheap paid model on a second provider (provider failover).
+        - model_name: cheap
+          litellm_params:
+            model: openai/gpt-6-luna
+            api_key: os.environ/OPENAI_API_KEY
+        # -- In-cluster model, always available. Priced at an internal chargeback
+        # rate so budgets and spend tracking work without any paid key.
+        - model_name: local
+          litellm_params:
+            model: ollama_chat/qwen2.5:1.5b
+            api_base: http://ollama.ai-models.svc.cluster.local:11434
+            input_cost_per_token: 0.000001
+            output_cost_per_token: 0.000002
+      router_settings:
+        # Paid → cheaper paid → local.
+        fallbacks:
+          - default: [cheap, local]
+          - cheap: [local]
+        num_retries: 1
+        # CPU inference on a laptop is slow; don't cut the local model off.
+        timeout: 120
+      litellm_settings:
+        drop_params: true
+        # Every call is traced (team, key alias, model, tokens, cost, latency) and
+        # counted for Prometheus on the proxy's /metrics.
+        callbacks: ["arize_phoenix", "prometheus"]
+      general_settings:
+        master_key: os.environ/PROXY_MASTER_KEY
 
 migrationJob:
-  # -- Runs as an ArgoCD PreSync hook (chart default). It gets OOMKilled at
-  # 1Gi right after `prisma migrate deploy` finishes, so 2Gi.
+  extraEnv:
+    - name: LITELLM_LOCAL_MODEL_COST_MAP
+      value: "True"
+  hooks:
+    helm:
+      enabled: false
+    argocd:
+      enabled: true
+  podSecurityContext: *litellmPodSecurityContext
+  securityContext: *litellmSecurityContext
+  volumes: *litellmScratchVolumes
+  volumeMounts: *litellmScratchMounts
+  # The previous 1 GiB limit caused an OOM after Prisma finished.
   resources:
     requests:
       cpu: 100m
@@ -117,39 +188,3 @@ migrationJob:
     limits:
       cpu: 500m
       memory: 2Gi
-
-proxy_config:
-  model_list:
-    # -- Best paid model. Needs ANTHROPIC_API_KEY; otherwise falls back.
-    - model_name: default
-      litellm_params:
-        model: anthropic/claude-sonnet-5-5
-        api_key: os.environ/ANTHROPIC_API_KEY
-    # -- Cheap paid model on a second provider (provider failover).
-    - model_name: cheap
-      litellm_params:
-        model: openai/gpt-6-luna
-        api_key: os.environ/OPENAI_API_KEY
-    # -- In-cluster model, always available. Priced at an internal chargeback
-    # rate so budgets and spend tracking work without any paid key.
-    - model_name: local
-      litellm_params:
-        model: ollama_chat/qwen2.5:1.5b
-        api_base: http://ollama.ai-models.svc.cluster.local:11434
-        input_cost_per_token: 0.000001
-        output_cost_per_token: 0.000002
-  router_settings:
-    # Paid → cheaper paid → local.
-    fallbacks:
-      - default: [cheap, local]
-      - cheap: [local]
-    num_retries: 1
-    # CPU inference on a laptop is slow; don't cut the local model off.
-    timeout: 120
-  litellm_settings:
-    drop_params: true
-    # Every call is traced (team, key alias, model, tokens, cost, latency) and
-    # counted for Prometheus on the proxy's /metrics.
-    callbacks: ["arize_phoenix", "prometheus"]
-  general_settings:
-    master_key: os.environ/PROXY_MASTER_KEY
