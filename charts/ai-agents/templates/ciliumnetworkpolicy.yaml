@@ -1,7 +1,7 @@
 {{- if .Values.networkPolicy.enabled }}
 {{- $ns := .Values.namespace.name }}
-# The agent's whole world: the LiteLLM port and the MCP server, plus DNS
-# through Cilium's DNS proxy. No internet, no other namespace, no API server
+# The agent reaches LiteLLM for models and tools, plus DNS
+# through Cilium's DNS proxy. No internet, no direct MCP, no API server
 # (and no ServiceAccount token to use against it anyway).
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -25,13 +25,6 @@ spec:
               protocol: TCP
     - toEndpoints:
         - matchLabels:
-            app.kubernetes.io/name: mcp-server
-      toPorts:
-        - ports:
-            - port: {{ .Values.mcpServer.port | quote }}
-              protocol: TCP
-    - toEndpoints:
-        - matchLabels:
             k8s:io.kubernetes.pod.namespace: kube-system
             k8s-app: kube-dns
       toPorts:
@@ -42,7 +35,7 @@ spec:
             dns:
               - matchPattern: "*"
 ---
-# The MCP server answers agents only and talks to nothing.
+# Only the LiteLLM proxy may call the MCP server.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -57,7 +50,9 @@ spec:
   ingress:
     - fromEndpoints:
         - matchLabels:
-            ai.role: agent
+            k8s:io.kubernetes.pod.namespace: {{ .Values.gateway.namespace }}
+            app.kubernetes.io/name: litellm
+            ai.role: gateway
       toPorts:
         - ports:
             - port: {{ .Values.mcpServer.port | quote }}

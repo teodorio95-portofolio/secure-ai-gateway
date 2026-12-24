@@ -106,7 +106,7 @@ spec:
             - name: LITELLM_BASE_URL
               value: http://{{ .Values.gateway.service }}.{{ .Values.gateway.namespace }}.svc.cluster.local:{{ .Values.gateway.port }}/v1
             - name: MCP_URL
-              value: http://mcp-server.{{ $ns }}.svc.cluster.local:{{ .Values.mcpServer.port }}/mcp
+              value: http://{{ .Values.gateway.service }}.{{ .Values.gateway.namespace }}.svc.cluster.local:{{ .Values.gateway.port }}/mcp/
             - name: AGENT_MODEL
               value: {{ .Values.agent.model }}
             - name: AGENT_KEY

@@ -47,6 +47,10 @@ gateway:
   # vars are simply absent, the paid aliases error, and the router falls back to
   # the local model (the lab runs with zero paid keys).
   extraEnv:
+    # LiteLLM reserves its tool prefix separator in server names.
+    # Use "_" so support-mcp can expose support-mcp_lookup_ticket.
+    - name: MCP_TOOL_PREFIX_SEPARATOR
+      value: "_"
     # Use the cost map bundled in the image instead of fetching it from GitHub
     # at start-up (egress is blocked anyway; this skips the timeouts).
     - name: LITELLM_LOCAL_MODEL_COST_MAP
@@ -166,6 +170,14 @@ gateway:
         callbacks: ["arize_phoenix", "prometheus"]
       general_settings:
         master_key: os.environ/PROXY_MASTER_KEY
+        require_key_mcp_access_defined: true
+      mcp_servers:
+        support-mcp:
+          server_id: support-mcp
+          url: http://mcp-server.ai-agents.svc.cluster.local:8000/mcp
+          transport: http
+          allow_all_keys: false
+          available_on_public_internet: false
 
 migrationJob:
   extraEnv:

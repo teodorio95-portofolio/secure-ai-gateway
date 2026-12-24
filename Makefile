@@ -13,7 +13,7 @@ SEALING_CERT   := secrets/sealing-cert.pem
 K3D_CLUSTER   ?= secure-lab
 OLLAMA_IMAGE  := localhost/secure-ai-gateway/ollama:0.40.8-qwen2.5-1.5b
 MCP_IMAGE     := localhost/secure-ai-gateway/mcp-server:0.1.0
-AGENT_IMAGE   := localhost/secure-ai-gateway/demo-agent:0.1.1
+AGENT_IMAGE   := localhost/secure-ai-gateway/demo-agent:0.2.0
 Q             ?= What is the status of ticket TCK-1003 and how do I resolve it?
 KYVERNO       ?= kyverno
 
