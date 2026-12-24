@@ -14,9 +14,9 @@ metadata:
 spec:
   project: default
   sources:
-    - repoURL: https://github.com/BerriAI/litellm.git
-      path: litellm/deploy/helm/litellm
-      targetRevision: ef506e3adba5ac880e315514593d6fa479cfe146 # v1.115.0
+    - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+      path: charts/vendor/litellm
+      targetRevision: homelab
       helm:
         releaseName: litellm
         valueFiles:
