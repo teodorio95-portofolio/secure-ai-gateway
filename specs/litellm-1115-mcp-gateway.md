@@ -130,14 +130,21 @@ prices, and move `deepseek` to the non-deprecated `deepseek/deepseek-flash`.
 | T2 | Phase A: `fable` alias, `deepseek` → `deepseek/deepseek-flash`, `fable` for payments/engineering, gateway-test check per alias with served-model assertion | AC2, AC5 | values/litellm-cloud.yaml, charts/ai-gateway/values-cloud.yaml, scripts/gateway-test.sh, README.md | `make lint`, `bash -n scripts/gateway-test.sh` | verified |
 | T5a | Phase A docs: upgrade + rollback runbook, CLAUDE.md gotchas (chart source, uid, masterkey field, selector recreate) | AC8 | README.md, CLAUDE.md | markdownlint | verified |
 | T8 | Phase A homelab overlays: on the `homelab` branch migrate `gitops-homelab*/litellm.yaml` and `values/litellm-homelab.yaml` to the new chart (after cherry-pick) | AC1, AC9 | gitops-homelab/litellm.yaml, gitops-homelab-cloud/litellm.yaml, values/litellm-homelab.yaml | `make lint` on homelab | todo |
-| T6a | Phase A live (claude): pg_dump + restore test, merge, delete Deployment, sync, AC1–AC5 checks | AC1–AC5, AC8 | cluster | AC commands | todo |
+| T6a | Phase A live (claude): pg_dump + restore test, merge, delete Deployment, sync, AC1–AC5 checks | AC1–AC5, AC8 | cluster | AC commands | verified |
 | T7 | Phase A review fixes: runbook refreshes parent app + waits for ai-gateway before litellm sync; migrationJob gets LITELLM_LOCAL_MODEL_COST_MAP | AC1, AC2, AC8 | README.md, values/litellm.yaml | `make lint`, markdownlint | verified |
-| T3 | Phase B: `mcp_servers` (support-mcp), `object_permission` for team-support + agentKey in base/cloud values + bootstrap create/update, agent MCP via gateway (header, FQDN URL), demo-agent tag bump in values + images.yml | AC6, AC7b, AC7c | values/litellm*.yaml, values/litellm-bootstrap.yaml, charts/ai-gateway/values*.yaml, charts/ai-agents/**, images/demo-agent/**, .github/workflows/images.yml | `make lint`, `python -m py_compile images/demo-agent/agent.py` | todo |
-| T4 | Phase B: Cilium LiteLLM → mcp-server:8000 (both sides), drop agent → mcp-server direct, verify-ai-netpol paths | AC7a | charts/ai-gateway/templates/ciliumnetworkpolicy.yaml, charts/ai-gateway/values*.yaml, charts/ai-agents/templates/ciliumnetworkpolicy.yaml, charts/ai-agents/values*.yaml, scripts/verify-ai-netpol.sh | `make lint` | todo |
-| T5b | Phase B docs: MCP gateway section in README | AC6 | README.md | markdownlint | todo |
+| T9 | Vendor the pinned litellm chart into `charts/vendor/litellm` (no huge git fetch in ArgoCD); gitops*/litellm.yaml point at it; runbook lesson (stale op, parent order); drop `recurse: false` in gitops/ai-policies.yaml | AC1, AC9 | charts/vendor/litellm/**, gitops*/litellm.yaml, gitops/ai-policies.yaml, scripts/lint.sh, README.md, CLAUDE.md | `make lint` | verified |
+| T3 | Phase B: `mcp_servers` (support-mcp), `object_permission` for team-support + agentKey in base/cloud values + bootstrap create/update, agent MCP via gateway (header, FQDN URL), demo-agent tag bump in values + images.yml | AC6, AC7b, AC7c | values/litellm*.yaml, values/litellm-bootstrap.yaml, charts/ai-gateway/values*.yaml, charts/ai-agents/**, images/demo-agent/**, .github/workflows/images.yml | `make lint`, `python -m py_compile images/demo-agent/agent.py` | verified |
+| T4 | Phase B: Cilium LiteLLM → mcp-server:8000 (both sides), drop agent → mcp-server direct, verify-ai-netpol paths | AC7a | charts/ai-gateway/templates/ciliumnetworkpolicy.yaml, charts/ai-gateway/values*.yaml, charts/ai-agents/templates/ciliumnetworkpolicy.yaml, charts/ai-agents/values*.yaml, scripts/verify-ai-netpol.sh | `make lint` | verified |
+| T5b | Phase B docs: MCP gateway section in README | AC6 | README.md | markdownlint | verified |
+| T10 | Phase B review fix: README diagram + security table show the gateway-only MCP path | AC6, AC7a | README.md | markdownlint | verified |
+| T11 | Phase B review fix: demo-agent 0.2.0 in local values + Makefile | AC6 | charts/ai-agents/values.yaml, Makefile | `make lint` | verified |
 | T6b | Phase B live (claude): image published, merge, sync, AC6–AC7 checks | AC6, AC7 | cluster | AC commands | todo |
 
 ## Open questions
 
 - Resolved 2026-12-24 (user): chart pinned to commit SHA `ef506e3adba5ac880e315514593d6fa479cfe146`
   (v1.115.0); a few minutes of gateway downtime for the Deployment recreate is OK.
+
+## Log
+
+- 2026-12-24: Phase A live on homelab (#19/#20). ~17 min downtime: a stale auto-sync (old chart + new values) and ArgoCD's 90s git-fetch timeout on the BerriAI/litellm repo (raised by hand; T9 removes the fetch).

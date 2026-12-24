@@ -52,6 +52,8 @@ extraResources:
         else:
             sys.exit("LiteLLM never became ready")
 
+        # Forward the complete team and key definitions, including object_permission,
+        # on both create and update. Apply the team grant before the key grant.
         teams = {t["team_alias"]: t["team_id"] for t in call("GET", "/team/list")[1] or []}
         for team in json.load(open(f"{CONF}/teams.json")):
             alias = team["team_alias"]

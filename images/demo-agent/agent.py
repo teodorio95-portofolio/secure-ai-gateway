@@ -1,5 +1,4 @@
-"""Demo support agent: an OpenAI-compatible client that may only talk to the
-LiteLLM gateway (with its own virtual key) and to the support MCP server.
+"""Demo support agent: use the LiteLLM gateway for both chat and support tools.
 
     python agent.py ask "What should I do about ticket TCK-1003?"
     python agent.py idle      # container main process; asks run via kubectl exec
@@ -15,11 +14,13 @@ import re
 import sys
 import time
 
+import httpx2
 from mcp.client.client import Client
+from mcp.client.streamable_http import streamable_http_client
 from openai import OpenAI
 
 GATEWAY = os.environ.get("LITELLM_BASE_URL", "http://litellm.ai-gateway.svc.cluster.local:4000/v1")
-MCP_URL = os.environ.get("MCP_URL", "http://mcp-server.ai-agents.svc.cluster.local:8000/mcp")
+MCP_URL = os.environ.get("MCP_URL", "http://litellm.ai-gateway.svc.cluster.local:4000/mcp/")
 MODEL = os.environ.get("AGENT_MODEL", "local")
 MAX_STEPS = 4
 
@@ -45,7 +46,7 @@ async def tool(mcp, name: str, args: dict) -> str:
     return "\n".join(c.text for c in result.content if hasattr(c, "text"))
 
 
-async def prefetch(mcp, question: str) -> str:
+async def prefetch(mcp, question: str, tool_names: dict[str, str]) -> str:
     """Look up every ticket ID in the question (and its runbook) up front.
 
     A 1.5B local model often *describes* a tool call instead of emitting one, so
@@ -54,20 +55,32 @@ async def prefetch(mcp, question: str) -> str:
     """
     notes = []
     for ticket_id in dict.fromkeys(re.findall(r"TCK-\d+", question.upper())):
-        ticket = await tool(mcp, "lookup_ticket", {"ticket_id": ticket_id})
+        ticket = await tool(mcp, tool_names["lookup_ticket"], {"ticket_id": ticket_id})
         notes.append(f"lookup_ticket({ticket_id}) -> {ticket}")
         runbook = json.loads(ticket).get("runbook") if ticket.startswith("{") else None
         if runbook:
-            notes.append(f"get_runbook({runbook}) -> {await tool(mcp, 'get_runbook', {'runbook_id': runbook})}")
+            steps = await tool(mcp, tool_names["get_runbook"], {"runbook_id": runbook})
+            notes.append(f"get_runbook({runbook}) -> {steps}")
     return "\n".join(notes)
 
 
 async def ask(question: str) -> str:
-    llm = OpenAI(base_url=GATEWAY, api_key=os.environ["AGENT_KEY"], timeout=180)
-    async with Client(MCP_URL) as mcp:
-        tools = openai_tools((await mcp.list_tools()).tools)
+    key = os.environ["AGENT_KEY"]
+    llm = OpenAI(base_url=GATEWAY, api_key=key, timeout=180)
+    headers = {"x-litellm-api-key": f"Bearer {key}"}
+    async with (
+        httpx2.AsyncClient(headers=headers, timeout=30) as http,
+        Client(streamable_http_client(MCP_URL, http_client=http)) as mcp,
+    ):
+        discovered = (await mcp.list_tools()).tools
+        # The aggregate endpoint prefixes tool names. Call the exact names
+        # advertised by the gateway for both prefetch and model requests.
+        tool_names = {t.name.removeprefix("support-mcp_"): t.name for t in discovered}
+        if not {"lookup_ticket", "get_runbook"} <= tool_names.keys():
+            raise RuntimeError("The gateway did not expose both support tools")
+        tools = openai_tools(discovered)
         messages = [{"role": "system", "content": SYSTEM}]
-        if context := await prefetch(mcp, question):
+        if context := await prefetch(mcp, question, tool_names):
             messages.append({"role": "system", "content": f"Tool results so far:\n{context}"})
         messages.append({"role": "user", "content": question})
         for _ in range(MAX_STEPS):
