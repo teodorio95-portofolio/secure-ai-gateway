@@ -16,6 +16,8 @@ kc() {
 }
 
 for chart in charts/*/; do
+  # Vendor is a container directory. Its charts need Application values.
+  [[ "$chart" != charts/vendor/ ]] || continue
   echo "==> helm lint $chart"
   helm lint --strict "$chart"
   echo "==> kubeconform $chart"
@@ -32,18 +34,10 @@ done
 echo "==> kubeconform gitops/ + gitops-cloud/ + bootstrap/ + secrets/sealed/ + policies/kyverno/"
 kc gitops gitops-cloud bootstrap secrets/sealed policies/kyverno/*.yaml
 
-# Read upstream chart locations, revisions and values from the Applications.
-# Needs network + yq; LINT_UPSTREAM=0 skips it (offline pre-commit runs).
-if [[ "${LINT_UPSTREAM:-1}" == "0" ]]; then
-  echo "==> upstream charts: skipped (LINT_UPSTREAM=0)"
-  exit 0
-fi
-chart_cache=$(mktemp -d)
-trap 'rm -rf -- "$chart_cache"' EXIT
-
+# Render vendored charts with the Application's values even in offline mode.
+# Only remote Helm and OCI sources require network access.
 for app in gitops/*.yaml gitops-cloud/*.yaml; do
-  # Git charts use external SAG values. The in-repo charts are rendered above.
-  src='.spec.sources[] | select(has("chart") or (has("path") and (.helm.valueFiles // [] | any_c(test("^\\$sag/")))))'
+  src='.spec.sources[] | select(has("chart") or (.path // "" | test("^charts/vendor/")))'
   repo=$(yq "$src | .repoURL" "$app")
   [[ -n "$repo" ]] || continue
   chart=$(yq "$src | .chart // \"\"" "$app")
@@ -59,6 +53,7 @@ for app in gitops/*.yaml gitops-cloud/*.yaml; do
     args+=(-f "${vf#\$sag/}")
   done <<< "$value_files"
   if [[ -n "$chart" ]]; then
+    [[ "${LINT_UPSTREAM:-1}" != "0" ]] || continue
     args+=(--version "$version")
     if [[ "$repo" == http* ]]; then
       args+=(--repo "$repo")
@@ -66,18 +61,9 @@ for app in gitops/*.yaml gitops-cloud/*.yaml; do
       chart="oci://$repo/$chart"
     fi
   else
-    cache_key=$(printf '%s\n' "$repo" "$version" | git hash-object --stdin)
-    git_dir="$chart_cache/$cache_key.git"
-    checkout="$chart_cache/$cache_key"
-    if [[ ! -d "$git_dir" ]]; then
-      git init --quiet --bare "$git_dir"
-      git --git-dir="$git_dir" fetch --quiet --depth=1 --no-tags "$repo" "$version"
-      mkdir "$checkout"
-    fi
-    chart="$checkout/$chart_path"
-    if [[ ! -f "$chart/Chart.yaml" ]]; then
-      git --git-dir="$git_dir" archive FETCH_HEAD -- "$chart_path" | tar -xf - -C "$checkout"
-    fi
+    chart="$chart_path"
+    echo "==> helm lint $chart (from $app)"
+    helm lint --strict "$chart" "${args[@]}"
   fi
   echo "==> kubeconform $release $version (from $app)"
   helm template "$release" "$chart" "${args[@]}" | kc -

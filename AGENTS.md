@@ -42,7 +42,8 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - After Colima/k3s restart, CoreDNS defaults back to `8.8.8.8` (blocked on macOS); repatch CoreDNS upstream to Colima resolver (`192.168.5.1`).
 - macOS bash 3.2 fails on empty array expansion under `set -u` (`214fd4d`); use `${arr[@]+"${arr[@]}"}`.
 - LiteLLM config updates require recreating pods to re-register virtual keys (`158918e`).
-- LiteLLM 1.115 uses the Git chart at `litellm/deploy/helm/litellm` in `BerriAI/litellm`, pinned to `ef506e3adba5ac880e315514593d6fa479cfe146`. `scripts/lint.sh` renders the pinned Git chart with the Application's profile values.
+- LiteLLM 1.115 uses the [vendored chart](charts/vendor/litellm/VENDORED.md) from `BerriAI/litellm` at `ef506e3adba5ac880e315514593d6fa479cfe146`. `scripts/lint.sh` renders the local chart with the Application's profile values.
+- Sync `secure-ai-gateway` first. If `litellm` auto-synced the old chart with new values, run `argocd app terminate-op litellm`, wait for termination, then sync `litellm` against the updated source.
 - The unified LiteLLM image runs as UID/GID `65532`. Keep `masterKey.secretKey: masterkey` for the existing SealedSecret.
 - Upgrading from 1.106 adds `app.kubernetes.io/component=proxy` to the immutable Deployment selector. Recreate only `Deployment/litellm` once during upgrade and again during rollback. Follow the [backup and rollback runbook](README.md#upgrading-litellm-1106---1115-and-rollback).
 - Hermes model aliases must be applied with `--force` flag (`d856252`).

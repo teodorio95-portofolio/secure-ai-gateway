@@ -109,7 +109,13 @@ jobs:
       # manifests. The kyverno-test fixtures are deliberately bad pods.
       - run: |
           trivy config --exit-code 1 --severity HIGH,CRITICAL \
-            --skip-dirs policies/kyverno/tests .
+            --skip-dirs policies/kyverno/tests,charts/vendor/litellm .
+          # Render the vendor chart with its real database settings, skipping
+          # upstream fixtures that are excluded from the Helm package.
+          trivy config --exit-code 1 --severity HIGH,CRITICAL \
+            --skip-dirs charts/vendor/litellm/ci,charts/vendor/litellm/tests \
+            --helm-values values/litellm.yaml,values/litellm-bootstrap.yaml,values/litellm-cloud.yaml \
+            charts/vendor/litellm
 
   markdownlint:
     name: markdownlint
