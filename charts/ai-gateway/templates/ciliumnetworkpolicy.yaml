@@ -67,6 +67,29 @@ spec:
               protocol: TCP
     {{- end }}
 ---
+# The migrations Job shares the LiteLLM name but does not need tool access.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: litellm-mcp
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-gateway.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $llm.name }}
+      ai.role: gateway
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.agents.namespace }}
+            app.kubernetes.io/name: mcp-server
+      toPorts:
+        - ports:
+            - port: {{ .Values.agents.mcpServerPort | quote }}
+              protocol: TCP
+---
 # Postgres: only LiteLLM (proxy + migrations Job) may connect.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy

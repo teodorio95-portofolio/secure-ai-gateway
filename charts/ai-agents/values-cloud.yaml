@@ -9,5 +9,5 @@ mcpServer:
   image: ghcr.io/teodorio95-portofolio/secure-ai-gateway/mcp-server:0.1.0
 
 agent:
-  image: ghcr.io/teodorio95-portofolio/secure-ai-gateway/demo-agent:0.1.1
+  image: ghcr.io/teodorio95-portofolio/secure-ai-gateway/demo-agent:0.2.0
   model: cheap
