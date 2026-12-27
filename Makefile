@@ -119,7 +119,8 @@ agent-ask: ## Ask the demo agent a question (Q="..."), through the gateway + MCP
 	kubectl -n ai-agents exec deploy/demo-agent -- python agent.py ask "$(Q)"
 
 gateway-ui: ## Port-forward LiteLLM (API + admin UI) to http://localhost:4000/ui
-	@echo "==> Admin login: user 'admin', password = the master key:"
+	@echo "==> Homelab: the UI is always on (README, 'Admin UI on the homelab'); sign in with your admin email"
+	@echo "==> Lab only: user 'admin', password = the master key:"
 	@echo "    kubectl -n ai-gateway get secret litellm-masterkey -o jsonpath='{.data.masterkey}' | base64 -d"
 	kubectl -n ai-gateway port-forward svc/litellm 4000:4000
 

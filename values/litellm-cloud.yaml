@@ -50,3 +50,8 @@ gateway:
         num_retries: 1
         # Hosted APIs answer in seconds; fail over instead of waiting.
         timeout: 60
+      general_settings:
+        # Homelab branch only: UI sign-in needs a database user, never the master
+        # key. Create a proxy admin with a password first (README, "Admin UI on the
+        # homelab"), or nobody can sign in. The master key still works on the API.
+        disable_env_credential_login: true

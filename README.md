@@ -149,6 +149,35 @@ make gateway-ui       # http://localhost:4000/ui (admin: the master key)
 
 Why it's built this way: [docs/architecture.md](docs/architecture.md#phase-3-the-gateway).
 
+### Admin UI on the homelab
+
+Always on, tailnet only: `/ui` on HTTPS port 4000 of the homelab's tailnet name
+(`tailscale serve status` prints it). The UI is part of the LiteLLM pod; the only
+extra process is a loopback `kubectl port-forward` on the host, published by
+Tailscale Serve. The same port serves the API, which still requires a virtual key.
+`make gateway-ui` remains as a fallback.
+
+```bash
+# On the homelab host (user lingering must be enabled), from this repo:
+install -m 644 scripts/litellm-port-forward.service "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now litellm-port-forward.service
+tailscale serve --bg --https=4000 http://127.0.0.1:14000
+```
+
+Remove only this route with `tailscale serve --https=4000 off` and
+`systemctl --user disable --now litellm-port-forward.service`.
+
+`values/litellm-cloud.yaml` on the `homelab` branch sets
+`disable_env_credential_login: true`: the master key no longer signs in to the UI,
+only database users do, by email.
+
+⚠️ This database is outside the nightly backup. If it is lost, recreate the
+admin through the API with the master key: `POST /user/new` with `user_email`,
+`user_role: proxy_admin` and `auto_create_key: false` (it rejects `password`), then
+`POST /user/update` with the returned `user_id` and a `password`. LiteLLM asks for
+a new password at the first sign-in.
+
 ### Cloud profile (provider APIs only)
 
 The default profile above is keyless by design. The **cloud profile** runs the
