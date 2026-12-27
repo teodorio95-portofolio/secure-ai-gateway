@@ -1,0 +1,12 @@
+# Keycloak 26.8.4 adds offline_access to the default role if either the role
+# or its scope is missing. Declare both without granting either to users.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-realm
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "ai-identity.labels" . | nindent 4 }}
+data:
+  homelab-realm.json: |
+    {{- .Files.Get "realm.json" | nindent 4 }}
