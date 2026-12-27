@@ -25,7 +25,7 @@ tokens = {}
 marker = secrets.token_hex(16)
 reads = {"blocking_status", "check_domain"}
 writes = {"pause_blocking", "resume_blocking"}
-domain = {"domain": "doubleclick.net"}
+domain = {"domain": "ad.doubleclick.net"}
 
 
 def report(name, passed):
