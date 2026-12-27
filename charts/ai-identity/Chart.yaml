@@ -1,0 +1,7 @@
+apiVersion: v2
+name: ai-identity
+description: Keycloak OIDC identity provider and its dedicated PostgreSQL database.
+type: application
+version: 0.1.0
+maintainers:
+  - name: teodorio95
