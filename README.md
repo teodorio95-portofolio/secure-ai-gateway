@@ -561,14 +561,60 @@ removed; tokens and headers are never logged). Query it in VictoriaLogs or
 Grafana Explore:
 
 ```text
-{namespace="ai-mcp", container="agentgateway"} | unpack_json | audit.tool:*
+{namespace="ai-mcp", container="agentgateway"} "audit.tool":* | fields _time, audit.username, audit.roles, audit.tool, audit.minutes, audit.decision
 ```
 
 ### Verification output
 
 <!-- BEGIN TEST-OUTPUT -->
 ```text
-TODO: paste `make mcp-oidc-test` output after live rollout (T11).
+$ LIVE_PAUSE=1 make mcp-oidc-test
+PASS  AC14 /admin/ returns 404
+PASS  AC14 /realms/master returns 404
+PASS  AC1 missing token returns 401
+PASS  AC1 wrong audience returns 401
+PASS  AC1 bad signature returns 401
+PASS  AC1 wrong issuer (also bad signature) returns 401
+PASS  AC1 no DNS calls
+PASS  AC3 reader sees only read tools
+PASS  AC7 no roles sees no tools
+PASS  AC7 no roles denied blocking_status
+PASS  AC7 no roles denied check_domain
+PASS  AC7 no roles denied pause_blocking
+PASS  AC7 no roles denied resume_blocking
+PASS  AC7 no DNS calls
+PASS  AC4 reader denied pause_blocking
+PASS  AC4 reader denied resume_blocking
+PASS  AC4 no DNS calls
+PASS  AC4 blocking status unchanged
+PASS  AC6 refused missing arguments
+PASS  AC6 refused missing minutes
+PASS  AC6 refused null
+PASS  AC6 refused true
+PASS  AC6 refused false
+PASS  AC6 refused string
+PASS  AC6 refused fraction
+PASS  AC6 refused float
+PASS  AC6 refused zero
+PASS  AC6 refused negative
+PASS  AC6 refused above limit
+PASS  AC6 refused large integer
+PASS  AC6 refused extra field
+PASS  AC6 no DNS calls
+PASS  AC1 expired token returns 401
+PASS  AC1 expired token no DNS calls
+PASS  AC5 no active pause
+PASS  AC5 ad blocked before pause
+PASS  AC5 operator pauses for one minute
+PASS  AC5 only pro and supplemental paused
+PASS  AC5 ad allowed during pause
+PASS  AC5 second pause refused
+PASS  AC5 ad blocked again within 90 seconds
+PASS  AC5 blocking enabled on exit
+PASS  AC8 allowed audit record
+PASS  AC8 refused audit record
+PASS  AC8 no token, secret or malformed marker
+PASS  AC8 VictoriaLogs query
 ```
 <!-- END TEST-OUTPUT -->
 
