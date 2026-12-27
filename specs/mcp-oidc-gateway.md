@@ -1,6 +1,6 @@
 # MCP access with OIDC identity and per-role tools
 
-Status: approved (by the user, 2026-12-27)
+Status: done (approved by the user, 2026-12-27)
 Branch: feat/mcp-oidc-gateway   Base: main (then cherry-pick to `homelab`)
 
 ## Goal
@@ -185,17 +185,25 @@ flowchart LR
 |----|------|--------|-------|--------|--------|
 | T1 | Proof before charts: Keycloak + agentgateway 1.8.1 with a stub MCP server. Confirm client login, role claim in CEL, hidden tools, argument limit, a log record for denied calls, memory use of each | AC1–AC3, AC6, AC8, AC11 | exchange dir only, nothing in the repo | written report with commands and output | verified |
 | T2 | `dns-mcp` server: four tools, fixed groups, input checks, unit tests against a fake Blocky; image build in CI | AC4–AC6 | images/dns-mcp/**, .github/workflows/images.yml, .github/workflows/ci.yml, Makefile | `uv run pytest` | verified |
-| T3 | Chart `ai-identity`: namespace, Keycloak, Postgres, realm import, network policies | AC2, AC10 | charts/ai-identity/** | `make lint` | implemented |
-| T4 | Chart `ai-mcp`: namespace, agentgateway with auth, role rules, argument limit and audit log, dns-mcp, network policies | AC1, AC3, AC4, AC6–AC9 | charts/ai-mcp/** | `make lint` | implemented |
+| T3 | Chart `ai-identity`: namespace, Keycloak, Postgres, realm import, network policies | AC2, AC10 | charts/ai-identity/** | `make lint` | verified |
+| T4 | Chart `ai-mcp`: namespace, agentgateway with auth, role rules, argument limit and audit log, dns-mcp, network policies | AC1, AC3, AC4, AC6–AC9 | charts/ai-mcp/** | `make lint` | verified |
 | T5 | Kyverno: allow the two upstream images, with good and bad fixtures | AC12 | policies/kyverno/** | `make kyverno-test` | verified |
-| T6 | Secrets and users: sealed database and admin credentials, demo-user script | AC2, AC8 | scripts/seal-secrets.sh, scripts/mcp-users.sh, secrets/sealed-identity/**, Makefile | `make secrets-scan` | implemented |
-| T7 | Homelab wiring (`homelab` branch): two ArgoCD Applications, two port-forward units | AC2, AC14 | gitops-homelab-cloud/**, scripts/*.service, scripts/lint.sh | `make lint` | implemented |
+| T6 | Secrets and users: sealed database and admin credentials, demo-user script | AC2, AC8 | scripts/seal-secrets.sh, scripts/mcp-users.sh, secrets/sealed-identity/**, Makefile | `make secrets-scan` | verified |
+| T7 | Homelab wiring (`homelab` branch): two ArgoCD Applications, two port-forward units | AC2, AC14 | gitops-homelab-cloud/**, scripts/*.service, scripts/lint.sh | `make lint` | verified |
 | T8 | `homelab-apps`: admit `dns-mcp` to Blocky port 4000 (separate PR) | AC9 | homelab-apps: charts/blocky/** | `make lint` there | verified |
-| T9 | End-to-end test script and new network paths | AC1, AC3–AC7, AC9, AC13 | scripts/mcp-oidc-test.sh, scripts/verify-ai-netpol.sh, Makefile | `bash -n`, then live in T11 | implemented |
-| T10 | Docs: README section with diagram, role table and test output; rollback steps | AC13 | README.md, CLAUDE.md, docs/architecture.md | markdownlint | implemented |
-| T11 | Live rollout (claude): merge, sync, `tailscale serve`, run every AC, measure memory with the model loaded | all | cluster, mini PC | AC commands | in_progress |
+| T9 | End-to-end test script and new network paths | AC1, AC3–AC7, AC9, AC13 | scripts/mcp-oidc-test.sh, scripts/verify-ai-netpol.sh, Makefile | `bash -n`, then live in T11 | verified |
+| T10 | Docs: README section with diagram, role table and test output; rollback steps | AC13 | README.md, CLAUDE.md, docs/architecture.md | markdownlint | verified |
+| T11 | Live rollout (claude): merge, sync, `tailscale serve`, run every AC, measure memory with the model loaded | all | cluster, mini PC | AC commands | verified |
 
-Rollback: delete the two Applications (ArgoCD prunes both namespaces), turn
+Live results (2026-12-27): `LIVE_PAUSE=1 make mcp-oidc-test`,
+`PROFILE=cloud make verify-ai-netpol` and `PROFILE=cloud make gateway-test` all
+pass. Claude Code signed in with PKCE as the demo reader and saw only the two
+read tools; a script submitted the browser form. With the local model loaded
+the node kept 4.8 GiB available (AC11). AC10 was tested in T1 with the same
+images in a throwaway namespace, not repeated on the final deployment. MCP
+Inspector was not tested.
+
+Rollback: remove the two Application files from git (ArgoCD prunes both namespaces), turn
 off the two `tailscale serve` ports, revert the Blocky policy PR. Nothing
 existing depends on the new parts.
 
