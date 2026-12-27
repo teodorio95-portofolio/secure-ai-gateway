@@ -3,6 +3,7 @@
 What is tested, by what, and where. The platform enforces controls; the
 scanners in [ai-security-lab](https://github.com/teodorio95-portofolio/ai-security-lab)
 try to get past them. Every test uses fictional teams and synthetic data.
+Results of the latest live run: [live-test-report.md](live-test-report.md).
 
 ## Platform controls (this repo)
 
