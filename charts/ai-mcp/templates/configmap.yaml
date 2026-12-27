@@ -25,7 +25,7 @@ data:
           audit.username: jwt.preferred_username
           audit.roles: jwt.realm_access.roles.filter(r, r in ["reader", "operator"])
           audit.tool: 'mcp.tool.name in ["blocking_status", "check_domain", "pause_blocking", "resume_blocking"] ? mcp.tool.name : "unknown"'
-          audit.minutes: 'mcp.tool.name == "pause_blocking" ? (validMinutes(mcp.tool.arguments) ? string(mcp.tool.arguments.minutes) : "redacted") : null'
+          audit.minutes: 'mcp.tool.name == "pause_blocking" ? (has(mcp.tool.arguments) && has(mcp.tool.arguments.minutes) && validMinutes(mcp.tool.arguments) ? string(mcp.tool.arguments.minutes) : "redacted") : null'
           audit.decision: 'has(proxy.error) ? "refused" : "allowed"'
           audit.reason: proxy.error.reason
     binds:

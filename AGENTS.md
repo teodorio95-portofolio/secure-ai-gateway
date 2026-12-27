@@ -58,7 +58,7 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - Helm replaces lists wholesale: a profile overlay that sets `model_list`, `fallbacks` or `teams` must repeat every entry.
 - Model IDs must exist in the cost map bundled with the pinned LiteLLM image (`LITELLM_LOCAL_MODEL_COST_MAP=True`), or spend and budgets read zero.
 - `agentgateway` exits at startup if Keycloak JWKS cannot be fetched (fail-closed by design). Its `${PUBLIC_HOST}` placeholders are expanded at runtime from Secret `public-endpoint`; never commit a real tailnet hostname.
-- Keycloak realm import only runs on an empty DB; later realm changes need `kcadm.sh` or a database reset. Seal identity secrets opt-in with `WITH_IDENTITY=1 PUBLIC_HOST=<host> make seal-secrets`.
+- Keycloak imports the realm only when the `homelab` realm does not exist; later realm changes need `kcadm.sh` or a database reset. Seal identity secrets opt-in with `WITH_IDENTITY=1 PUBLIC_HOST=<host> make seal-secrets`.
 
 ## Related repos
 

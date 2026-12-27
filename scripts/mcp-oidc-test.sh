@@ -224,7 +224,7 @@ def audit():
     # Keep credentials and the malformed marker out of LogsQL and kubectl argv.
     forward = subprocess.Popen(
         ["kubectl", "-n", "logging", "port-forward", "--address", "127.0.0.1",
-         "svc/victoria-logs", ":9428"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT
+         "svc/victoria-logs", ":9428"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
     )
     try:
         if not select.select([forward.stdout], [], [], 10)[0]:

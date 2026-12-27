@@ -531,19 +531,23 @@ claude mcp add --transport http --client-id mcp-cli --callback-port 8765 \
    WITH_IDENTITY=1 PUBLIC_HOST=homelab.example.test make seal-secrets
    ```
 
-2. Sync the `ai-identity` (wave 0) and `ai-mcp` (wave 1) ArgoCD Applications
-   from `gitops-homelab-cloud/`.
-3. Provision the demo users and confidential test clients in the `homelab` realm
+2. Commit and push the SealedSecret files from `secrets/sealed-identity/` and
+   `secrets/sealed-mcp/` to the `homelab` branch before syncing.
+3. Sync the `ai-identity` (wave 0) and `ai-mcp` (wave 1) ArgoCD Applications
+   from `gitops-homelab-cloud/`. The waves order the Applications without waiting
+   for Keycloak to become ready. If agentgateway cannot fetch the signing keys
+   (JWKS) at startup, it exits. Kubernetes restarts it until Keycloak serves the keys.
+4. Provision the demo users and confidential test clients in the `homelab` realm
    (writes `~/.config/secure-ai-gateway/mcp-oidc.env`, mode 600):
 
    ```bash
    make mcp-users
    ```
 
-4. Install and start the two systemd user units on the homelab host:
+5. Install and start the two systemd user units on the homelab host:
    - `scripts/keycloak-port-forward.service` (`127.0.0.1:18444` → `svc/keycloak:8080` in `ai-identity`)
    - `scripts/agentgateway-port-forward.service` (`127.0.0.1:18445` → `svc/agentgateway:3000` in `ai-mcp`)
-5. Publish both over Tailscale Serve on the tailnet only:
+6. Publish both over Tailscale Serve on the tailnet only:
    - Port `8444`: mount **only** `/realms/homelab` and `/resources` to
      `http://127.0.0.1:18444` (never `/`, so Keycloak admin paths return 404).
    - Port `8445`: proxy to `http://127.0.0.1:18445`.
@@ -581,7 +585,7 @@ systemd user units, and revert the Blocky NetworkPolicy change in
 - Expired tokens have about 60 s of clock leeway before agentgateway returns 401.
 - An `operator` can chain another 1–15 min pause once the previous pause expires.
 - Exposure uses loopback `kubectl port-forward` and one replica per workload (no HA).
-- Keycloak realm import only creates on an empty database; later realm changes
+- Keycloak imports the realm only when the `homelab` realm does not exist; later realm changes
   need `kcadm.sh` or a database reset.
 - The `ai-identity` Postgres database is not in the nightly backup; recovery is
   re-importing the realm and re-running `make mcp-users`.
