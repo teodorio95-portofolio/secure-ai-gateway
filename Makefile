@@ -19,7 +19,7 @@ KYVERNO       ?= kyverno
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
 	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
-	agent-ask verify-ai-netpol kyverno-test lint secrets-scan wire-lab-cloud gateway-key
+	agent-ask verify-ai-netpol kyverno-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -101,6 +101,9 @@ gateway-ui: ## Port-forward LiteLLM (API + admin UI) to http://localhost:4000/ui
 
 gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) → PASS/FAIL [PROFILE=cloud]
 	./scripts/gateway-test.sh
+
+guardrails-test: ## Test both profiles' guardrails with a local LiteLLM proxy and stub services
+	uv run --locked --project tests/guardrails python -B tests/guardrails/check.py
 
 gateway-key: ## Virtual key for an off-cluster client → ~/.config/secure-ai-gateway/<ALIAS>.env [TEAM= ALIAS= MODELS=]
 	./scripts/new-virtual-key.sh
