@@ -477,6 +477,115 @@ an MCP error result and never return the ticket.
 Every call is traced to **Arize Phoenix** (team, key alias, model, tokens, cost,
 latency, never the text) and counted on LiteLLM's Prometheus `/metrics`.
 
+## MCP access with a person's identity
+
+LiteLLM's `/mcp/` endpoint identifies an agent by virtual key (machine identity).
+A second, separate MCP path identifies a **person** through Keycloak (OIDC with
+PKCE), authorizes each tool from the person's realm role in agentgateway, and
+logs every allowed and refused call with the caller's username and role. The
+tools act on Blocky (the homelab DNS ad blocker), with one bounded, self-undoing
+write (`pause_blocking`). Neither path calls the other.
+
+```mermaid
+flowchart LR
+    user["Person + MCP client<br/>(tailnet)"] -->|"1. sign in (PKCE)"| kc["Keycloak<br/>ai-identity"]
+    user -->|"2. MCP call + JWT"| agw["agentgateway<br/>ai-mcp"]
+    agw -->|"JWKS (in-cluster)"| kc
+    agw -->|"allowed calls only"| dns["dns-mcp<br/>ai-mcp"]
+    dns -->|"status, query, pause, resume"| blocky["Blocky API<br/>dns-adblock"]
+    agw -->|"stdout JSON"| logs["VictoriaLogs"]
+```
+
+### Tools and roles
+
+Realm roles in the JWT control tool visibility and execution (default-deny). A
+signed-in user with neither role sees no tools and every call is refused.
+
+| Tool | Effect | `reader` | `operator` |
+|------|--------|:--------:|:----------:|
+| `blocking_status` | read Blocky blocking status | yes | yes |
+| `check_domain` | read: query whether an ASCII domain is blocked | yes | yes |
+| `pause_blocking(minutes)` | write: pause `pro` and `supplemental` lists for 1–15 min (`threats` stays on) | no | yes |
+| `resume_blocking` | write: re-enable blocking immediately | no | yes |
+
+`minutes` is checked twice: in agentgateway's `mcpGuardrails` CEL rule and again
+in `dns-mcp`. Both reject missing values, booleans, strings, fractions, 0 and
+values above 15. `dns-mcp` serializes writes and refuses a second pause while
+one is already active.
+
+### Connect Claude Code
+
+Replace `homelab.example.test` with your tailnet hostname:
+
+```bash
+claude mcp add --transport http --client-id mcp-cli --callback-port 8765 \
+  homelab-dns https://homelab.example.test:8445/mcp
+```
+
+### Setup order
+
+1. Seal the identity and MCP secrets (writes `secrets/sealed-identity/` and
+   `secrets/sealed-mcp/`; never commit or print the real hostname):
+
+   ```bash
+   WITH_IDENTITY=1 PUBLIC_HOST=homelab.example.test make seal-secrets
+   ```
+
+2. Sync the `ai-identity` (wave 0) and `ai-mcp` (wave 1) ArgoCD Applications
+   from `gitops-homelab-cloud/`.
+3. Provision the demo users and confidential test clients in the `homelab` realm
+   (writes `~/.config/secure-ai-gateway/mcp-oidc.env`, mode 600):
+
+   ```bash
+   make mcp-users
+   ```
+
+4. Install and start the two systemd user units on the homelab host:
+   - `scripts/keycloak-port-forward.service` (`127.0.0.1:18444` → `svc/keycloak:8080` in `ai-identity`)
+   - `scripts/agentgateway-port-forward.service` (`127.0.0.1:18445` → `svc/agentgateway:3000` in `ai-mcp`)
+5. Publish both over Tailscale Serve on the tailnet only:
+   - Port `8444`: mount **only** `/realms/homelab` and `/resources` to
+     `http://127.0.0.1:18444` (never `/`, so Keycloak admin paths return 404).
+   - Port `8445`: proxy to `http://127.0.0.1:18445`.
+
+### Audit log in VictoriaLogs
+
+agentgateway writes one JSON access log line per request to stdout with
+`audit.username`, `audit.roles`, `audit.tool`, `audit.minutes` (`redacted` on
+malformed arguments), `audit.decision` and `audit.reason` (`mcp.session.id` is
+removed; tokens and headers are never logged). Query it in VictoriaLogs or
+Grafana Explore:
+
+```text
+{namespace="ai-mcp", container="agentgateway"} | unpack_json | audit.tool:*
+```
+
+### Verification output
+
+<!-- BEGIN TEST-OUTPUT -->
+```text
+TODO: paste `make mcp-oidc-test` output after live rollout (T11).
+```
+<!-- END TEST-OUTPUT -->
+
+### Rollback
+
+Remove `ai-identity.yaml` and `ai-mcp.yaml` from `gitops-homelab-cloud/` in git
+(otherwise the parent Application recreates them; ArgoCD then prunes both
+namespaces and the identity database), disable Tailscale Serve on ports `8444` and `8445`, stop the two
+systemd user units, and revert the Blocky NetworkPolicy change in
+`homelab-apps`. Nothing existing depends on the new components.
+
+### Limits
+
+- Expired tokens have about 60 s of clock leeway before agentgateway returns 401.
+- An `operator` can chain another 1–15 min pause once the previous pause expires.
+- Exposure uses loopback `kubectl port-forward` and one replica per workload (no HA).
+- Keycloak realm import only creates on an empty database; later realm changes
+  need `kcadm.sh` or a database reset.
+- The `ai-identity` Postgres database is not in the nightly backup; recovery is
+  re-importing the realm and re-running `make mcp-users`.
+
 ## Guardrails and what admins can see
 
 LiteLLM checks the content of every request against rules in
