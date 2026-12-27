@@ -19,7 +19,7 @@ KYVERNO       ?= kyverno
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
 	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
-	agent-ask verify-ai-netpol kyverno-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key
+	agent-ask verify-ai-netpol kyverno-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key mcp-users
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -107,6 +107,9 @@ guardrails-test: ## Test both profiles' guardrails with a local LiteLLM proxy an
 
 gateway-key: ## Virtual key for an off-cluster client → ~/.config/secure-ai-gateway/<ALIAS>.env [TEAM= ALIAS= MODELS=]
 	./scripts/new-virtual-key.sh
+
+mcp-users: ## Provision Keycloak demo users & test clients → ~/.config/secure-ai-gateway/mcp-oidc.env
+	./scripts/mcp-users.sh
 
 traces-ui: ## Port-forward Arize Phoenix (traces) to http://localhost:6006
 	@echo "==> Login: admin@localhost / password:"
