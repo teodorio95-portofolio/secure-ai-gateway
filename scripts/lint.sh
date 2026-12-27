@@ -31,8 +31,14 @@ for chart in charts/*/; do
   done
 done
 
-echo "==> kubeconform gitops*/ + bootstrap/ + secrets/sealed/ + policies/kyverno/"
-kc gitops gitops-homelab gitops-cloud gitops-homelab-cloud bootstrap secrets/sealed policies/kyverno/*.yaml
+echo "==> kubeconform gitops*/ + bootstrap/ + secrets/sealed*/ + policies/kyverno/"
+sealed_dirs=(secrets/sealed)
+for d in secrets/sealed-identity secrets/sealed-mcp; do
+  if [[ -d "$d" ]] && compgen -G "$d/*.yaml" >/dev/null; then
+    sealed_dirs+=("$d")
+  fi
+done
+kc gitops gitops-homelab gitops-cloud gitops-homelab-cloud bootstrap "${sealed_dirs[@]}" policies/kyverno/*.yaml
 
 # Render vendored charts with the Application's values even in offline mode.
 # Only remote Helm and OCI sources require network access.

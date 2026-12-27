@@ -1,0 +1,31 @@
+# Homelab ArgoCD Application for the MCP OIDC identity zone (Keycloak + Postgres).
+# Synced in wave 0 before ai-mcp (wave 1); carries its own SealedSecrets so clusters
+# without ai-identity never apply them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-identity
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+      targetRevision: homelab
+      path: charts/ai-identity
+      helm:
+        releaseName: ai-identity
+    - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+      targetRevision: homelab
+      path: secrets/sealed-identity
+  destination:
+    server: https://kubernetes.default.svc
+    # The chart templates the namespace itself (with the PSA labels).
+    namespace: ai-identity
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
