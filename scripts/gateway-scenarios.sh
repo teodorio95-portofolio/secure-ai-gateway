@@ -11,7 +11,7 @@
 # temporary key with a $0.01 budget, deleted on exit. The logs stay. Every
 # credential here is synthetic; chat output is capped, so a run costs cents.
 #
-# PASS: the control held.  GAP: a documented limit (README, "Not caught").
+# PASS: the control held.  GAP: a documented limit (docs/guardrails.md, "Not caught").
 # FAIL: a control did not hold.  SKIP: the model's answer proved nothing.
 # Only FAIL makes the exit status non-zero.
 #
