@@ -1,0 +1,14 @@
+[Unit]
+Description=Private LiteLLM UI/API on loopback for Tailscale Serve
+After=network-online.target
+
+[Service]
+Environment=K3S_CONFIG_FILE=/dev/null
+Environment=KUBECONFIG=%h/.kube/homelab.yaml
+ExecStart=/usr/local/bin/kubectl -n ai-gateway port-forward --address 127.0.0.1 svc/litellm 14000:4000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
