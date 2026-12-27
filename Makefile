@@ -18,8 +18,7 @@ Q             ?= What is the status of ticket TCK-1003 and how do I resolve it?
 KYVERNO       ?= kyverno
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
-	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
-	agent-ask verify-ai-netpol kyverno-test dns-mcp-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key mcp-users
+	agent-ask verify-ai-netpol kyverno-test dns-mcp-test mcp-oidc-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key mcp-users
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -98,6 +97,9 @@ gateway-ui: ## Port-forward LiteLLM (API + admin UI) to http://localhost:4000/ui
 	@echo "==> Admin login: user 'admin', password = the master key:"
 	@echo "    kubectl -n ai-gateway get secret litellm-masterkey -o jsonpath='{.data.masterkey}' | base64 -d"
 	kubectl -n ai-gateway port-forward svc/litellm 4000:4000
+
+mcp-oidc-test: ## Check MCP authentication, authorization and audit logs [LIVE_PAUSE=1 to test a real pause]
+	./scripts/mcp-oidc-test.sh
 
 gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) → PASS/FAIL [PROFILE=cloud]
 	./scripts/gateway-test.sh

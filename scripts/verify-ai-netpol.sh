@@ -38,11 +38,17 @@ EOF
     --image="$IMAGE" --labels="$labels" --overrides="$overrides" 2>/dev/null | grep -oE '[0-9]{3}' | tail -1
 }
 
-# check <description> <namespace> <labels> <url> <BLOCKED|REACHABLE>
+# check <description> <namespace> <labels> <url> <BLOCKED|REACHABLE> [require-status]
 check() {
   local code got
   code=$(probe "$2" "$3" "$4")
-  if [[ -z "$code" || "$code" == 000 ]]; then got=BLOCKED; else got=REACHABLE; fi
+  if [[ -z "$code" && ${6:-} == require-status ]]; then
+    got=ERROR
+  elif [[ -z "$code" || "$code" == 000 ]]; then
+    got=BLOCKED
+  else
+    got=REACHABLE
+  fi
   if [[ "$got" == "$5" ]]; then printf "PASS  "; else printf "FAIL  "; FAILED=1; fi
   printf "%-42s expected %-9s got %-9s (http %s)\n" "$1" "$5" "$got" "${code:-none}"
 }
@@ -65,6 +71,23 @@ if [[ "$PROFILE" == cloud ]]; then
 else
   check "agent -> Ollama directly (bypass)"       ai-agents  "$AGENT"   http://ollama.ai-models.svc.cluster.local:11434/ BLOCKED
   check "models zone -> internet (ollama.com)"   ai-models  "ai.role=netpol-probe" https://ollama.com BLOCKED
+fi
+
+# Only probe the OIDC paths when the optional namespace is installed.
+if ! mcp_namespace=$(kubectl get namespace ai-mcp --ignore-not-found -o name); then
+  exit 1
+fi
+if [[ "$mcp_namespace" == namespace/ai-mcp ]]; then
+  # A failed pod launch is not evidence that the policy blocked a connection.
+  PROBE="ai.role=netpol-probe"
+  check "ai-mcp probe -> dns-mcp (:8080)" ai-mcp "$PROBE" \
+    http://dns-mcp.ai-mcp.svc.cluster.local:8080/mcp BLOCKED require-status
+  check "ai-mcp probe -> Blocky (:4000)" ai-mcp "$PROBE" \
+    http://blocky-admin.dns-adblock.svc.cluster.local:4000/api/blocking/status BLOCKED require-status
+  check "agent -> Keycloak (:8080)" ai-agents "$AGENT" \
+    http://keycloak.ai-identity.svc.cluster.local:8080/realms/homelab BLOCKED require-status
+  check "agent -> agentgateway (:3000)" ai-agents "$AGENT" \
+    http://agentgateway.ai-mcp.svc.cluster.local:3000/mcp BLOCKED require-status
 fi
 
 exit "$FAILED"
