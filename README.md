@@ -182,7 +182,8 @@ key’s env file before issuing a replacement.
 
 Set a monthly budget alert in every provider console as well: the gateway caps
 what goes through it, the provider caps the key itself. Security testing of the
-platform: [docs/security-validation.md](docs/security-validation.md).
+platform: [docs/security-validation.md](docs/security-validation.md); latest live
+results: [docs/live-test-report.md](docs/live-test-report.md).
 
 ### Upgrading LiteLLM (1.106 -> 1.115) and rollback
 
@@ -780,6 +781,7 @@ secure-ai-gateway/
 └── docs/
     ├── architecture.md          # design decisions and trade-offs
     ├── security-validation.md   # what is tested, by what, against which profile
+    ├── live-test-report.md      # results of the latest live run and what they do not prove
     └── falco/                   # AI-agent rules for runtime-security's Falco
 ```
 
