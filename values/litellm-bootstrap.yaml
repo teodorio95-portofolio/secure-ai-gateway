@@ -14,6 +14,39 @@ extraResources:
   - apiVersion: v1
     kind: ConfigMap
     metadata:
+      name: litellm-mcp-redaction-276e5f94812a
+    data:
+      mcp_redaction.py: |
+        """Remove MCP content while building the shared success and failure metadata."""
+        from functools import wraps
+        from importlib.metadata import version
+        from inspect import signature
+
+        from litellm.integrations.custom_logger import CustomLogger
+        from litellm.litellm_core_utils.litellm_logging import StandardLoggingPayloadSetup
+
+        # LiteLLM 1.115.0 skips async_logging_hook on failures.
+        build = StandardLoggingPayloadSetup.get_standard_logging_metadata
+        if version("litellm") != "1.115.0" or "mcp_tool_call_metadata" not in signature(build).parameters:
+            raise RuntimeError("Review MCP redaction for this LiteLLM version")
+
+
+        @wraps(build)
+        def redacted_metadata(*args, **kwargs):
+            metadata = build(*args, **kwargs)
+            tool = metadata.get("mcp_tool_call_metadata")
+            if tool is not None:
+                metadata["mcp_tool_call_metadata"] = {
+                    key: value for key, value in tool.items() if key not in ("arguments", "result")
+                }
+            return metadata
+
+
+        StandardLoggingPayloadSetup.get_standard_logging_metadata = staticmethod(redacted_metadata)
+        callback = CustomLogger()
+  - apiVersion: v1
+    kind: ConfigMap
+    metadata:
       name: litellm-bootstrap
       labels:
         app.kubernetes.io/name: litellm-bootstrap

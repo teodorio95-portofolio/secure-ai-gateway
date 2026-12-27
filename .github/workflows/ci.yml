@@ -50,6 +50,25 @@ jobs:
           rm -f yq_linux_amd64 checksums-bsd
       - run: ./scripts/lint.sh
 
+  guardrails:
+    name: LiteLLM guardrails
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # check out the chart, profiles and test project
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.25"
+          cache-dependency-glob: tests/guardrails/uv.lock
+      - run: make guardrails-test
+
   gitleaks:
     name: gitleaks
     runs-on: ubuntu-latest

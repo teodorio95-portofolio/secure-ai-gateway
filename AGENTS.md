@@ -11,6 +11,7 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - `make sealing-key-install` — load BYO sealing key from `~/.config/secure-ai-gateway/` into cluster
 - `make apps-status` — check ArgoCD sync and health status for AI Applications
 - `make gateway-test` — end-to-end gateway checks (auth, team scoping, provider fallback, budget)
+- `make guardrails-test` — offline proof that every LiteLLM guardrail fires (no cluster or keys, same as CI)
 - `make verify-ai-netpol` — verify 7 network isolation paths (blocked vs reachable)
 - `make traces-ui` — port-forward Arize Phoenix tracing UI to <http://localhost:6006>
 - `make gateway-ui` — port-forward LiteLLM UI to <http://localhost:4000/ui> (admin master key required)
@@ -46,6 +47,9 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - Sync `secure-ai-gateway` first. If `litellm` auto-synced the old chart with new values, run `argocd app terminate-op litellm`, wait for termination, then sync `litellm` against the updated source.
 - The unified LiteLLM image runs as UID/GID `65532`. Keep `masterKey.secretKey: masterkey` for the existing SealedSecret.
 - Upgrading from 1.106 adds `app.kubernetes.io/component=proxy` to the immutable Deployment selector. Recreate only `Deployment/litellm` once during upgrade and again during rollback. Follow the [backup and rollback runbook](README.md#upgrading-litellm-1106---1115-and-rollback).
+- LiteLLM skips a guardrail with an invalid pattern name, starts anyway and still lists it in `/guardrails/list`; run `make guardrails-test` after any change to `guardrails` in `values/litellm.yaml`.
+- Keep `turn_off_message_logging: true`: without it Phoenix stores the original text of requests a guardrail blocked.
+- The MCP redaction hook (`mcp_redaction.py` in `values/litellm-bootstrap.yaml`) patches an internal function and refuses to start on any LiteLLM version but the pinned one. On an upgrade, review it, update its version check and rename its ConfigMap to the new content hash.
 - Hermes model aliases must be applied with `--force` flag (`d856252`).
 - Teams and the agent key are `teams` / `agentKey` in `charts/ai-gateway` values (ConfigMap `litellm-bootstrap-config`), not in `values/litellm-bootstrap.yaml`; a change there needs `make gateway-bootstrap` or the next LiteLLM sync.
 - Helm replaces lists wholesale: a profile overlay that sets `model_list`, `fallbacks` or `teams` must repeat every entry.
