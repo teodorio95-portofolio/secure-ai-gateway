@@ -26,6 +26,7 @@ Built phase by phase; each phase is reviewed before the next one starts.
 | 6 | Cilium FQDN egress + AI-specific Kyverno policies | ✅ |
 | 7 | CI + docs | ✅ |
 | 8 | Cloud profile: provider APIs only, declarative teams, red-team key | ✅ |
+| 9 | Content guardrails, no prompt text in logs | ✅ |
 
 ## Architecture
 
@@ -86,7 +87,7 @@ make apps-status           # wait for everything Synced/Healthy (~5 min first ti
 make gateway-test          # auth · team scope · provider fallback · budget
 make agent-ask Q="What is the status of ticket TCK-1003?"
 make verify-ai-netpol      # 7 network paths, each BLOCKED or REACHABLE as designed
-make traces-ui             # http://localhost:6006 — every call above, traced
+make traces-ui             # http://localhost:6006 — every call above, traced (metadata only)
 ```
 
 A fork runs `make sealing-key && make seal-secrets` once first and commits the
@@ -528,7 +529,79 @@ contain no `support-mcp` tools. The call must return an access error or
 an MCP error result and never return the ticket.
 
 Every call is traced to **Arize Phoenix** (team, key alias, model, tokens, cost,
-latency) and counted on LiteLLM's Prometheus `/metrics`.
+latency, never the text) and counted on LiteLLM's Prometheus `/metrics`.
+
+## Guardrails and what admins can see
+
+LiteLLM checks the content of every request against rules in
+[values/litellm.yaml](values/litellm.yaml). They run inside the proxy, apply to
+every team and key, and a caller cannot switch them off.
+
+| Action | What | Where |
+|--------|------|-------|
+| **Block** (400; an error event if the stream already started) | AWS access key IDs, temporary ones included; GitHub, GitLab, Slack, OpenAI, Anthropic and Gemini tokens; private key headers | requests, responses, MCP arguments and results |
+| **Mask** | email addresses; IBANs without spaces, for Romania and the European countries listed in the values file | same |
+| **Mask** | Romanian CNP, with date and check digit validated | requests and MCP arguments |
+
+`make guardrails-test` starts the pinned LiteLLM version with this config and
+fake providers and proves that every rule fires. It needs no cluster and no
+keys, and CI runs it too. This matters because LiteLLM starts without a guardrail whose
+pattern name has a typo, and still lists it as present.
+
+### Demo: a refused secret and who sent it
+
+With the gateway port-forwarded (`make gateway-ui`) and a key from
+`ALIAS=teodor-test make gateway-key`:
+
+```bash
+(
+  set +x
+  . "$HOME/.config/secure-ai-gateway/teodor-test.env" || exit 1
+  fake="AKIA$(printf '0%.0s' {1..16})"   # built here, not a real key
+  printf 'header = "Authorization: Bearer %s"\n' "$OPENAI_API_KEY" |
+    curl -sS --config - http://127.0.0.1:4000/v1/chat/completions \
+      -H 'Content-Type: application/json' \
+      -d "{\"model\":\"cheap\",\"messages\":[{\"role\":\"user\",\"content\":\"debug $fake\"}]}"
+)
+```
+
+The answer is a 400 naming `aws_access_key`, and no provider is called. In the
+LiteLLM UI, **Logs** shows the failed request with the key alias, the team and
+the guardrail that refused it, but not the text.
+
+### What a gateway admin sees
+
+| Data | Visible here | In general |
+|------|:---:|------------|
+| Key alias, team, time, model, tokens, cost, status | yes | always |
+| Client user agent, MCP tool called through the gateway | yes | when the client sends it / uses the gateway |
+| Which guardrail refused or masked a request | yes | always |
+| Prompt and response text | **no** | only if `store_prompts_in_spend_logs` or a tracing tool keeps it |
+| Local files, shell commands, local MCP servers and skills | no | never, except what is sent to the model |
+
+A record identifies a **key**, so it identifies a person only if each person
+has their own. The `user` field in a request is set by the caller and proves
+nothing. Phoenix shows no text because `turn_off_message_logging` is on;
+without it, a secret refused by a guardrail would still be stored in the trace.
+Traces written before this setting keep their text.
+
+### What still belongs on the laptop
+
+| Rule | Gateway | Local tooling |
+|------|:---:|:---:|
+| Secrets and personal data sent to a model | yes | optional first check |
+| Budgets, models, MCP servers a team may use | yes | no |
+| Dangerous commands, file access | no | yes |
+| Local MCP servers and skills | no | yes |
+
+Not caught: encoded or split secrets, passwords without a known shape, personal
+data in free text, and prompt injection. A secret refused here has already
+left the laptop and reached the gateway, so rotate it. Rules per team or per key need
+LiteLLM Enterprise.
+
+Rollback: revert the change in `values/litellm.yaml` and
+`values/litellm-bootstrap.yaml`; ArgoCD restarts LiteLLM with the previous
+config. No data or schema changes.
 
 ## What an attacker can and can't do
 
@@ -560,6 +633,7 @@ key allows, and read the two fake tools' data — by design, that's the agent's 
 | Provider failover | `default` → `cheap` → `local` router fallbacks; cross-provider only in the cloud profile |
 | Least privilege | virtual keys scoped to aliases; agents hold one key, no SA token |
 | Network isolation | four default-deny zones, CiliumNetworkPolicies, FQDN egress allowlist |
+| Data leakage | LiteLLM guardrails block credentials and mask email, IBAN and CNP; prompt text is not stored |
 | Audit / observability | Phoenix traces per call, Prometheus metrics, LiteLLM spend logs |
 | Secrets | Sealed Secrets with a BYO key; nothing in clear in git |
 | Supply chain | images pinned by digest, hash-checked Python deps, registry allowlist (Kyverno), Trivy |
@@ -600,7 +674,8 @@ secure-ai-gateway/
 ├── policies/kyverno/            # AI-specific guardrails (Audit) + kyverno tests
 ├── scripts/                     # lint.sh (same gate locally and in CI), seal-secrets.sh,
 │                                # gateway-test.sh, verify-ai-netpol.sh, new-virtual-key.sh
-├── .github/workflows/           # CI: helm lint + kubeconform, gitleaks, kyverno test, Trivy, markdownlint
+├── tests/guardrails/            # offline proof that every LiteLLM guardrail fires
+├── .github/workflows/           # CI: helm lint + kubeconform, guardrails, gitleaks, kyverno test, Trivy, markdownlint
 └── docs/
     ├── architecture.md          # design decisions and trade-offs
     ├── security-validation.md   # what is tested, by what, against which profile

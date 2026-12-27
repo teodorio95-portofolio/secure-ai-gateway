@@ -34,6 +34,8 @@ cleanup() {
       -H 'Content-Type: application/json' -d "{\"keys\": [\"$k\"]}"
   done
   kill "$PF" 2>/dev/null
+  [[ -z "${PX:-}" ]] || kill "$PX" 2>/dev/null
+  [[ -z "${GR:-}" ]] || rm -rf "$GR"
 }
 trap cleanup EXIT
 for _ in $(seq 1 30); do curl -s -o /dev/null "$URL/health/liveliness" && break; sleep 1; done
@@ -148,5 +150,126 @@ for _ in $(seq 1 10); do # spend is written asynchronously
 done
 # LiteLLM answers HTTP 422 with error.type "budget_exceeded".
 result=0; [[ ${r1%% *} == 200 && $r2 == *budget_exceeded* ]] || result=1; check "tiny budget -> first ok, then budget exceeded" "$result" "($r1 | $r2)"
+
+# --- Content guardrails -----------------------------------------------------
+# Synthetic values, built here. SECRET and MAIL must appear in no log.
+RUN=$(python3 -c 'import secrets, string
+print("".join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(16)))')
+SECRET="AKIA${RUN}"
+MAIL="guardrail-${RUN}@example.test"
+GR=$(mktemp -d)
+# A minute back, in case this clock runs ahead of the cluster's.
+SINCE=$(python3 -c 'from datetime import datetime, timedelta, timezone
+print((datetime.now(timezone.utc) - timedelta(seconds=60)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+CALL_ID=""
+
+# gpost <key header> <path> <body>: prints the HTTP code, sets CALL_ID; the
+# body is in $GR/body.
+gpost() {
+  CODE=$(printf 'header = "%s"\n' "$1" | curl -s --max-time 90 --config - -o "$GR/body" -D "$GR/head" \
+    -w '%{http_code}' "$URL$2" -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' -d "$3")
+  CALL_ID=$(awk 'tolower($1) == "x-litellm-call-id:" {sub(/\r$/, "", $2); print $2; exit}' "$GR/head")
+}
+
+# spend_row <call id>: waits for the row (written asynchronously), prints it as JSON.
+spend_row() {
+  local row=""
+  [[ "$1" =~ ^[0-9a-f-]{36}$ ]] || return 1
+  for _ in $(seq 1 15); do
+    row=$(kubectl -n "$NS" exec postgres-0 -- psql -U litellm -d litellm -Atc \
+      "select row_to_json(s) from \"LiteLLM_SpendLogs\" s where litellm_call_id = '$1' limit 1" 2>/dev/null)
+    [[ -n "$row" ]] && { printf '%s\n' "$row"; return 0; }
+    sleep 2
+  done
+  return 1
+}
+
+GKEY=$(new_key team-payments "\"models\": [\"$OPEN\"], \"max_budget\": 0.01")
+TMP_KEYS+=("$GKEY")
+
+gpost "Authorization: Bearer $GKEY" /v1/chat/completions \
+  "{\"model\": \"$OPEN\", \"max_tokens\": 16, \"messages\": [{\"role\": \"user\", \"content\": \"debug $SECRET\"}]}"
+BLOCKED=$CALL_ID
+result=0; [[ $CODE == 400 ]] && grep -q aws_access_key "$GR/body" || result=1
+check "fake AWS key -> 400, pattern named" "$result" "($CODE)"
+
+spend_row "$BLOCKED" >"$GR/blocked.json"
+detail=$(python3 - "$GR/blocked.json" 2>&1 <<'PY'
+import json, sys
+try:
+    row = json.load(open(sys.argv[1]))
+except ValueError:
+    sys.exit("no spend-log row")
+meta = row["metadata"]
+alias = meta.get("user_api_key_alias") or ""
+rails = [g.get("guardrail_name") for g in meta.get("guardrail_information") or []]
+print(f"key={alias or '-'} team={'set' if row['team_id'] else '-'} status={row['status']} guardrail={rails}")
+sys.exit(not (alias.startswith("gateway-test-") and row["team_id"] and row["startTime"]
+              and row["status"] == "failure" and "secrets-input" in rails))
+PY
+); check "refusal in spend log: key, team, guardrail" "$?" "(${detail:-no spend-log row})"
+
+gpost "Authorization: Bearer $GKEY" /v1/chat/completions \
+  "{\"model\": \"$OPEN\", \"max_tokens\": 64, \"messages\": [{\"role\": \"user\", \"content\": \"Repeat this text exactly: $MAIL\"}]}"
+spend_row "$CALL_ID" >"$GR/masked.json"
+# The model may not repeat the text, so the guardrail's own count is the proof.
+masked=$(python3 - "$GR/masked.json" <<'PY' 2>/dev/null || echo 0
+import json, sys
+rails = json.load(open(sys.argv[1]))["metadata"].get("guardrail_information") or []
+print(sum(sum((g.get("masked_entity_count") or {}).values())
+          for g in rails if g.get("guardrail_name") == "secrets-input"))
+PY
+)
+result=0; [[ $CODE == 200 && $masked -ge 1 ]] && ! grep -q "$RUN" "$GR/body" || result=1
+check "email in prompt -> 200, masked" "$result" "($CODE, $masked masked)"
+
+# The same secret through the MCP gateway, as a tool argument.
+gpost "x-litellm-api-key: Bearer $AGENT" /mcp/ \
+  "{\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"tools/call\", \"params\": {\"name\": \"support-mcp_lookup_ticket\", \"arguments\": {\"ticket_id\": \"$SECRET\"}}}"
+result=0; grep -q aws_access_key "$GR/body" && grep -qE '"isError": *true|"error"' "$GR/body" || result=1
+check "fake AWS key as MCP argument -> refused" "$result" "($CODE)"
+
+# No sink may hold the originals. Each search first proves that the test calls
+# reached that sink, or an empty result would prove nothing.
+for _ in $(seq 1 15); do
+  kubectl -n "$NS" exec postgres-0 -- psql -U litellm -d litellm -Atc \
+    "select row_to_json(s) from \"LiteLLM_SpendLogs\" s where \"startTime\" >= '$SINCE'" >"$GR/spend.txt" 2>/dev/null
+  grep -q lookup_ticket "$GR/spend.txt" && break
+  sleep 2
+done
+result=0; [[ -s "$GR/blocked.json" && -s "$GR/masked.json" ]] &&
+  grep -q lookup_ticket "$GR/spend.txt" &&
+  ! grep -q "$RUN" "$GR/spend.txt" || result=1
+check "spend log holds no original value" "$result" "($(wc -l <"$GR/spend.txt" | tr -d ' ') rows)"
+
+PHOENIX=$(secret ai-observability phoenix-secret PHOENIX_ADMIN_SECRET)
+kubectl -n ai-observability port-forward svc/phoenix-svc 16006:6006 >/dev/null 2>&1 &
+PX=$!
+spans=0
+for _ in $(seq 1 15); do
+  sleep 2
+  printf 'header = "Authorization: Bearer %s"\n' "$PHOENIX" | curl -s --max-time 15 --config - -G \
+    "http://127.0.0.1:16006/v1/projects/secure-ai-gateway/spans" \
+    --data-urlencode "start_time=$SINCE" -d limit=1000 -o "$GR/spans.json"
+  spans=$(python3 - "$GR"/{spans,blocked,masked}.json <<'PY' 2>/dev/null || echo 0
+import json, sys
+spans, blocked, masked = (json.load(open(path)) for path in sys.argv[1:])
+text = json.dumps(spans["data"])
+# The refusal, the masked call and the MCP call must all be there.
+seen = all(any(row.get(k) and row[k] in text for k in ("session_id", "request_id"))
+           for row in (blocked, masked))
+print(len(spans["data"]) if seen and "lookup_ticket" in text else 0)
+PY
+  )
+  [[ $spans -gt 0 ]] && break
+done
+result=0; [[ $spans -gt 0 ]] && ! grep -q "$RUN" "$GR/spans.json" || result=1
+check "Phoenix traces hold no original value" "$result" "($spans spans)"
+
+kubectl -n "$NS" logs -l app.kubernetes.io/name=litellm,ai.role=gateway --all-containers --tail=-1 \
+  --since-time="$SINCE" >"$GR/pod.log" 2>/dev/null
+result=0; grep -q "aws_access_key" "$GR/pod.log" && ! grep -q "$RUN" "$GR/pod.log" || result=1
+check "pod log records the refusal, not the value" "$result" "($(wc -l <"$GR/pod.log" | tr -d ' ') lines)"
 
 exit "$FAILED"

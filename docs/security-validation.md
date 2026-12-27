@@ -12,6 +12,8 @@ try to get past them. Every test uses fictional teams and synthetic data.
 | Keys are scoped to aliases | agent key on `default` → 401/403 | `make gateway-test` |
 | Budgets stop spend | tiny-budget key → `budget_exceeded` | `make gateway-test` |
 | No in-cluster model in the cloud profile | `local` → rejected | `PROFILE=cloud make gateway-test` |
+| Credentials blocked, personal data masked | every rule against a fake provider | `make guardrails-test` |
+| Refusal traceable to a key, secret in no log | fake AWS key → 400, then spend log, Phoenix, pod log | `make gateway-test` |
 | Gateway egress is an FQDN allowlist | provider APIs reachable, others blocked | `make verify-ai-netpol` (`PROFILE=cloud`) |
 | Agents have no route but the gateway | internet, Ollama, API server blocked | `make verify-ai-netpol` |
 | Agent pods hold no provider secret / SA token | good and bad fixtures | `make kyverno-test` |
@@ -28,7 +30,11 @@ The scans run with the `team-security` key from `make gateway-key`
 (`cheap` + `deepseek`, its own budget, 20 requests per minute). They go through
 the same gateway as any other client, so every probe is traced in Phoenix
 and counted against that team's budget: a scan cannot spend more than the
-team is allowed.
+team is allowed. Traces hold metadata, not probe text.
+
+The gateway's guardrails also apply to scans, even with `GUARDRAILS=off` in the
+lab: a probe with a real-looking credential gets a 400, and emails, IBANs and
+CNPs are masked. The lab's planted secret does not match any rule.
 
 ## Rules for running scans
 
