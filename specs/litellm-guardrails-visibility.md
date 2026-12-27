@@ -1,6 +1,6 @@
 # LiteLLM guardrails and request visibility
 
-Status: approved (by the user, 2026-12-27)
+Status: done (2026-12-27; approved by the user the same day)
 Branch: feat/litellm-guardrails   Base: main (then cherry-pick to `homelab`)
 
 ## Goal
@@ -116,13 +116,13 @@ it does not hold, the rollout is reverted and the spec returns to the user.
 
 | id | task | covers | paths | verify | status |
 |----|------|--------|-------|--------|--------|
-| T1 | Guardrail and logging config | AC1-AC5, AC7, AC9 | values/litellm.yaml | `make lint` | implemented |
-| T2 | Offline test: rendered config, stub provider, trace collector and MCP server; `make guardrails-test`; CI job | AC1-AC5, AC7-AC9 | tests/guardrails/**, Makefile, .github/workflows/ci.yml | `make guardrails-test` | implemented |
-| T3 | Live checks: refusal, mask, spend-log identity, no secret in any log | AC1, AC2, AC6, AC7, AC10 | scripts/gateway-test.sh, Makefile | `bash -n`, live in T5 | implemented |
-| T4 | Docs: what is blocked, what admins see, limits, demo, rollback | - | README.md, CLAUDE.md, docs/architecture.md, docs/security-validation.md | markdownlint | implemented |
-| T6 | Hook that removes MCP arguments and results from logged metadata | AC7 | values/litellm.yaml, values/litellm-bootstrap.yaml, tests/guardrails/** | `make guardrails-test`, `make lint` | implemented |
-| T7 | Review fixes: CNP county, sequence and digit boundaries; per-country IBAN regex; missed credential variants | AC1-AC3, AC9 | values/litellm.yaml, tests/guardrails/** | `make guardrails-test`, `make lint` | implemented |
-| T5 | Rollout (claude): PR to `main`, cherry-pick PR to `homelab` (conflicts expected in CLAUDE.md, Makefile, ci.yml: the branches differ there), sync, live checks | AC6, AC7, AC10 | cluster | `PROFILE=cloud make gateway-test` | todo |
+| T1 | Guardrail and logging config | AC1-AC5, AC7, AC9 | values/litellm.yaml | `make lint` | verified |
+| T2 | Offline test: rendered config, stub provider, trace collector and MCP server; `make guardrails-test`; CI job | AC1-AC5, AC7-AC9 | tests/guardrails/**, Makefile, .github/workflows/ci.yml | `make guardrails-test` | verified |
+| T3 | Live checks: refusal, mask, spend-log identity, no secret in any log | AC1, AC2, AC6, AC7, AC10 | scripts/gateway-test.sh, Makefile | `bash -n`, live in T5 | verified |
+| T4 | Docs: what is blocked, what admins see, limits, demo, rollback | - | README.md, CLAUDE.md, docs/architecture.md, docs/security-validation.md | markdownlint | verified |
+| T6 | Hook that removes MCP arguments and results from logged metadata | AC7 | values/litellm.yaml, values/litellm-bootstrap.yaml, tests/guardrails/** | `make guardrails-test`, `make lint` | verified |
+| T7 | Review fixes: CNP county, sequence and digit boundaries; per-country IBAN regex; missed credential variants | AC1-AC3, AC9 | values/litellm.yaml, tests/guardrails/** | `make guardrails-test`, `make lint` | verified |
+| T5 | Rollout (claude): PR to `main`, cherry-pick PR to `homelab` (conflicts expected in CLAUDE.md, Makefile, ci.yml: the branches differ there), sync, live checks | AC6, AC7, AC10 | cluster | `PROFILE=cloud make gateway-test` | verified |
 
 Rollback: revert the `homelab` PR; ArgoCD restarts LiteLLM with the old config.
 No data or schema changes.
@@ -130,6 +130,13 @@ No data or schema changes.
 ## Reviews
 
 Codex (feasibility) and gemini (gaps), 2026-12-27; findings folded in above.
+
+## Result
+
+Live on the homelab since 2026-12-27 (PRs #28 and #29). `PROFILE=cloud make
+gateway-test`: 18 of 18 pass. The seven guardrail checks all failed before the
+rollout. A refusal leaves a spend-log row with key alias, team and guardrail
+name, and no original value was found in the spend log, Phoenix or the pod log.
 
 ## Open questions
 
