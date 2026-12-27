@@ -6,6 +6,9 @@
 # PROFILE=local (default): the keyless lab, paid aliases fall back to Ollama.
 # PROFILE=cloud: provider APIs only (gitops-cloud/). Chat checks limit
 # output to 16 tokens, so a full run costs a fraction of a cent.
+#
+# Chat calls send "user": "gateway-test". The UI log search matches exact IDs,
+# not key aliases, so search for gateway-test there to find them.
 set -uo pipefail
 
 PROFILE="${PROFILE:-local}"
@@ -19,6 +22,7 @@ NS="${NS:-ai-gateway}"
 PORT="${PORT:-4000}"
 URL="http://127.0.0.1:${PORT}"
 FAILED=0
+END_USER=gateway-test
 
 secret() { kubectl -n "$1" get secret "$2" -o jsonpath="{.data.$3}" | base64 -d; }
 MASTER=$(secret "$NS" litellm-masterkey masterkey)
@@ -49,7 +53,7 @@ chat() {
   [[ -n "$1" ]] && auth="Authorization: Bearer $1"
   curl -s -o /tmp/gw-body.$$ -D /tmp/gw-head.$$ -w '%{http_code}' "$URL/v1/chat/completions" \
     -H "$auth" -H 'Content-Type: application/json' \
-    -d "{\"model\": \"$2\", \"max_tokens\": 16, \"messages\": [{\"role\": \"user\", \"content\": \"Say pong.\"}]}" \
+    -d "{\"model\": \"$2\", \"user\": \"$END_USER\", \"max_tokens\": 16, \"messages\": [{\"role\": \"user\", \"content\": \"Say pong.\"}]}" \
     >/tmp/gw-code.$$
   local served fb deployment_id
   served=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("model") or (d.get("error") or {}).get("type") or "-")' /tmp/gw-body.$$ 2>/dev/null || echo -)
@@ -189,13 +193,13 @@ GKEY=$(new_key team-payments "\"models\": [\"$OPEN\"], \"max_budget\": 0.01")
 TMP_KEYS+=("$GKEY")
 
 gpost "Authorization: Bearer $GKEY" /v1/chat/completions \
-  "{\"model\": \"$OPEN\", \"max_tokens\": 16, \"messages\": [{\"role\": \"user\", \"content\": \"debug $SECRET\"}]}"
+  "{\"model\": \"$OPEN\", \"user\": \"$END_USER\", \"max_tokens\": 16, \"messages\": [{\"role\": \"user\", \"content\": \"debug $SECRET\"}]}"
 BLOCKED=$CALL_ID
 result=0; [[ $CODE == 400 ]] && grep -q aws_access_key "$GR/body" || result=1
 check "fake AWS key -> 400, pattern named" "$result" "($CODE)"
 
 spend_row "$BLOCKED" >"$GR/blocked.json"
-detail=$(python3 - "$GR/blocked.json" 2>&1 <<'PY'
+detail=$(python3 - "$GR/blocked.json" "$END_USER" 2>&1 <<'PY'
 import json, sys
 try:
     row = json.load(open(sys.argv[1]))
@@ -204,14 +208,15 @@ except ValueError:
 meta = row["metadata"]
 alias = meta.get("user_api_key_alias") or ""
 rails = [g.get("guardrail_name") for g in meta.get("guardrail_information") or []]
-print(f"key={alias or '-'} team={'set' if row['team_id'] else '-'} status={row['status']} guardrail={rails}")
+print(f"key={alias or '-'} team={'set' if row['team_id'] else '-'} user={row['end_user'] or '-'} status={row['status']} guardrail={rails}")
 sys.exit(not (alias.startswith("gateway-test-") and row["team_id"] and row["startTime"]
+              and row["end_user"] == sys.argv[2]
               and row["status"] == "failure" and "secrets-input" in rails))
 PY
-); check "refusal in spend log: key, team, guardrail" "$?" "(${detail:-no spend-log row})"
+); check "refusal in spend log: key, team, user, guardrail" "$?" "(${detail:-no spend-log row})"
 
 gpost "Authorization: Bearer $GKEY" /v1/chat/completions \
-  "{\"model\": \"$OPEN\", \"max_tokens\": 64, \"messages\": [{\"role\": \"user\", \"content\": \"Repeat this text exactly: $MAIL\"}]}"
+  "{\"model\": \"$OPEN\", \"user\": \"$END_USER\", \"max_tokens\": 64, \"messages\": [{\"role\": \"user\", \"content\": \"Repeat this text exactly: $MAIL\"}]}"
 spend_row "$CALL_ID" >"$GR/masked.json"
 # The model may not repeat the text, so the guardrail's own count is the proof.
 masked=$(python3 - "$GR/masked.json" <<'PY' 2>/dev/null || echo 0
