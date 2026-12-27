@@ -37,6 +37,7 @@ flowchart LR
 | `keycloak-postgres` | ai-identity | `username`, `password` | **opt-in** (`WITH_IDENTITY=1`): Keycloak Postgres credentials (`secrets/sealed-identity/`) |
 | `keycloak-admin` | ai-identity | `username`, `password` | **opt-in** (`WITH_IDENTITY=1`): Keycloak bootstrap admin (`secrets/sealed-identity/`) |
 | `public-endpoint` | ai-identity **and** ai-mcp | `host` | **opt-in** (`WITH_IDENTITY=1`): tailnet hostname sealed separately in `secrets/sealed-identity/` and `secrets/sealed-mcp/` |
+| `agentgateway-session` | ai-mcp | `SESSION_KEY` | **opt-in** (`WITH_IDENTITY=1`): 32-byte hex session key for agentgateway (`secrets/sealed-mcp/`) |
 
 The agent key is one value sealed twice, once per namespace, so neither side
 needs RBAC to read the other namespace's Secrets.

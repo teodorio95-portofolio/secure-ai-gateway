@@ -108,6 +108,7 @@ keycloak_postgres() { seal ai-identity keycloak-postgres "username=keycloak" "pa
 keycloak_admin() { seal ai-identity keycloak-admin "username=admin" "password=$(rand_hex 24)"; }
 identity_public_endpoint() { seal ai-identity public-endpoint "host=$PUBLIC_HOST"; }
 mcp_public_endpoint() { seal ai-mcp public-endpoint "host=$PUBLIC_HOST"; }
+agentgateway_session() { seal ai-mcp agentgateway-session "SESSION_KEY=$(rand_hex 32)"; }
 
 write_once ai-gateway-litellm-masterkey.yaml masterkey
 write_once ai-gateway-litellm-postgres.yaml postgres
@@ -119,6 +120,7 @@ if [[ "${WITH_IDENTITY:-0}" == "1" ]]; then
   write_once_in "$OUT_IDENTITY" ai-identity-keycloak-admin.yaml keycloak_admin
   write_once_in "$OUT_IDENTITY" ai-identity-public-endpoint.yaml identity_public_endpoint
   write_once_in "$OUT_MCP" ai-mcp-public-endpoint.yaml mcp_public_endpoint
+  write_once_in "$OUT_MCP" ai-mcp-agentgateway-session.yaml agentgateway_session
 fi
 
 if [[ "${WITH_PROVIDERS:-0}" != "1" ]]; then

@@ -1,0 +1,15 @@
+apiVersion: v2
+name: ai-mcp
+description: |
+  Authenticated MCP gateway zone: agentgateway (OIDC JWT + per-tool CEL authorization
+  + argument guardrails + JSON audit log) and the dns-mcp server for Blocky.
+  Ships its own namespace (Pod Security restricted) and default-deny NetworkPolicy.
+type: application
+version: 0.1.0
+keywords:
+  - llmops
+  - mcp
+  - oidc
+  - network-policy
+maintainers:
+  - name: teodorio95
