@@ -199,7 +199,29 @@ same key-per-provider model as the other two.
   no Prometheus; the endpoint is there for one.
 - **What a trace carries** (checked in Phoenix after `make agent-ask`):
   `litellm.team_alias`, `litellm.key_alias`, `llm.user`, model requested vs.
-  served, prompt/completion tokens, cost, status, latency.
+  served, prompt/completion tokens, cost, status, latency. No prompt or
+  response text: `turn_off_message_logging` is on, because a trace otherwise
+  keeps the original of a request that a guardrail blocked.
+
+### Content guardrails
+
+- **Built-in `litellm_content_filter`, not Presidio**: regex rules inside the
+  proxy, no extra pods. Names and addresses in free text are not detected.
+- **Block credentials, mask personal data.** Patterns that match ordinary
+  numbers (credit card without a Luhn check, phone, any 40 characters) are left out.
+- **IBAN uses our own per-country regex.** The built-in one masks any two letters,
+  two digits and 11+ characters, such as the queue manager `QM01PRODPAYMENTS01`.
+- **CNP is a small `custom_code` rule** with date, county and check digit validation.
+  LiteLLM 1.115 does not run such a rule on MCP results or reliably on streams,
+  so it covers requests and MCP arguments; an MCP result is checked when the
+  client sends it to the model.
+- **MCP arguments are removed from logs by our own hook.** LiteLLM 1.115 redacts
+  messages but keeps MCP tool arguments in the trace and spend-log metadata,
+  even for a refused call. The hook patches an internal function, because the
+  public logging hook does not run on refusals, and stops startup on any other
+  LiteLLM version.
+- **A typo disables a guardrail silently** (`/guardrails/list` still shows it),
+  so `make guardrails-test` exercises every rule against the real proxy.
 
 ## Phase 5: agent and tools
 
