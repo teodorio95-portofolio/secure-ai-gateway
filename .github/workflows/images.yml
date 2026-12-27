@@ -12,6 +12,7 @@ on:
   push:
     branches: [main, homelab]
     paths:
+      - images/dns-mcp/**
       - images/mcp-server/**
       - images/demo-agent/**
       - .github/workflows/images.yml
@@ -34,6 +35,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - image: dns-mcp
+            tag: 0.1.0
           - image: mcp-server
             tag: 0.1.0
           - image: demo-agent
