@@ -18,6 +18,7 @@ Q             ?= What is the status of ticket TCK-1003 and how do I resolve it?
 KYVERNO       ?= kyverno
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
+	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
 	agent-ask verify-ai-netpol kyverno-test dns-mcp-test mcp-oidc-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key mcp-users
 
 help: ## Show this help
