@@ -16,6 +16,7 @@ try to get past them. Every test uses fictional teams and synthetic data.
 | Refusal traceable to a key, secret in no log | fake AWS key → 400, then spend log, Phoenix, pod log | `make gateway-test` |
 | Clients cannot switch guardrails off or pick the upstream | live bypass attempts, known gaps listed | `make gateway-scenarios` (cloud) |
 | A runaway key is rate limited | burst over the key's rpm → 429 | `make gateway-scenarios` (cloud) |
+| A leaked key cannot widen its access and can be cut off | blocked key → 401/403, replacement works | `make gateway-scenarios` (cloud) |
 | Gateway egress is an FQDN allowlist | provider APIs reachable, others blocked | `make verify-ai-netpol` (`PROFILE=cloud`) |
 | Agents have no route but the gateway | internet, Ollama, API server blocked | `make verify-ai-netpol` |
 | Agent pods hold no provider secret / SA token | good and bad fixtures | `make kyverno-test` |
