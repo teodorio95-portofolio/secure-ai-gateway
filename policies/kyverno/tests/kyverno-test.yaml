@@ -38,10 +38,23 @@ results:
   - policy: ai-allowed-registries
     rule: allowlisted-images
     kind: Pod
-    resources: [good-agent, gateway]
+    resources:
+      - good-agent
+      - gateway
+      - keycloak-tag
+      - keycloak-digest
+      - keycloak-tag-digest
+      - agentgateway-tag
+      - agentgateway-digest
+      - agentgateway-tag-digest
     result: pass
   - policy: ai-allowed-registries
     rule: allowlisted-images
     kind: Pod
-    resources: [unknown-registry]
+    resources:
+      - unknown-registry
+      - keycloak-lookalike
+      - keycloak-sibling-repo
+      - agentgateway-lookalike
+      - agentgateway-sibling-repo
     result: fail

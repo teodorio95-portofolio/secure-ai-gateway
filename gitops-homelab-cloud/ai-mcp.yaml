@@ -1,0 +1,30 @@
+# Homelab ArgoCD Application for the OIDC-authenticated MCP gateway zone
+# (agentgateway + dns-mcp). Synced in wave 1 after ai-identity (wave 0).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-mcp
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+      targetRevision: homelab
+      path: charts/ai-mcp
+      helm:
+        releaseName: ai-mcp
+    - repoURL: https://github.com/teodorio95-portofolio/secure-ai-gateway.git
+      targetRevision: homelab
+      path: secrets/sealed-mcp
+  destination:
+    server: https://kubernetes.default.svc
+    # The chart templates the namespace itself (with the PSA labels).
+    namespace: ai-mcp
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

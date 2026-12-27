@@ -1,0 +1,14 @@
+[Unit]
+Description=Private agentgateway MCP endpoint on loopback for Tailscale Serve
+After=network-online.target
+
+[Service]
+Environment=K3S_CONFIG_FILE=/dev/null
+Environment=KUBECONFIG=%h/.kube/homelab.yaml
+ExecStart=/usr/local/bin/kubectl -n ai-mcp port-forward --address 127.0.0.1 svc/agentgateway 18445:3000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

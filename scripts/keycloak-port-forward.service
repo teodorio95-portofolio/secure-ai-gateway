@@ -1,0 +1,14 @@
+[Unit]
+Description=Private Keycloak OIDC endpoint on loopback for Tailscale Serve
+After=network-online.target
+
+[Service]
+Environment=K3S_CONFIG_FILE=/dev/null
+Environment=KUBECONFIG=%h/.kube/homelab.yaml
+ExecStart=/usr/local/bin/kubectl -n ai-identity port-forward --address 127.0.0.1 svc/keycloak 18444:8080
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

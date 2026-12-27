@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "ai-identity.labels" . | nindent 4 }}
+    app.kubernetes.io/name: keycloak
+spec:
+  selector:
+    app.kubernetes.io/name: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "ai-identity.labels" . | nindent 4 }}
+    app.kubernetes.io/name: keycloak
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: keycloak
+  template:
+    metadata:
+      labels:
+        {{- include "ai-identity.labels" . | nindent 8 }}
+        app.kubernetes.io/name: keycloak
+      annotations:
+        # Restart to pick up the file. Import only creates a missing realm.
+        # Apply changes to an existing realm with kcadm.
+        checksum/realm: {{ .Files.Get "realm.json" | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: build
+          image: {{ .Values.keycloak.image }}
+          command:
+            - bash
+            - -ec
+            - |
+              cp -r /opt/keycloak/. /work/
+              /work/bin/kc.sh build --db=postgres --health-enabled=true
+          securityContext:
+            {{- include "ai-identity.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.keycloak.resources | nindent 12 }}
+          volumeMounts:
+            - {name: keycloak, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+      containers:
+        - name: keycloak
+          image: {{ .Values.keycloak.image }}
+          args: [start, --optimized, --import-realm]
+          securityContext:
+            {{- include "ai-identity.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.keycloak.resources | nindent 12 }}
+          ports:
+            - {name: http, containerPort: 8080}
+            - {name: management, containerPort: 9000}
+          readinessProbe:
+            httpGet: {path: /health/ready, port: management}
+            periodSeconds: 5
+            failureThreshold: 60
+          env:
+            - name: PUBLIC_HOST
+              valueFrom:
+                secretKeyRef: {name: public-endpoint, key: host}
+            - {name: KC_HOSTNAME, value: "https://$(PUBLIC_HOST):{{ .Values.keycloak.publicPort }}"}
+            - {name: KC_HTTP_ENABLED, value: "true"}
+            - {name: KC_PROXY_HEADERS, value: xforwarded}
+            - {name: KC_CACHE, value: local}
+            - {name: KC_DB_URL, value: "jdbc:postgresql://postgres:5432/{{ .Values.postgres.database }}"}
+            - {name: KC_DB_POOL_MAX_SIZE, value: "10"}
+            - name: KC_DB_USERNAME
+              valueFrom:
+                secretKeyRef: {name: "{{ .Values.postgres.credentialsSecret }}", key: username}
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: "{{ .Values.postgres.credentialsSecret }}", key: password}
+            - name: KC_BOOTSTRAP_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef: {name: keycloak-admin, key: username}
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: keycloak-admin, key: password}
+          volumeMounts:
+            - {name: keycloak, mountPath: /opt/keycloak}
+            - {name: tmp, mountPath: /tmp}
+            - {name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}
+      volumes:
+        - name: keycloak
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: realm
+          configMap:
+            name: keycloak-realm
