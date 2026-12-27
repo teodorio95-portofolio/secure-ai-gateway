@@ -11,7 +11,9 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - `make sealing-key-install` — load BYO sealing key from `~/.config/secure-ai-gateway/` into cluster
 - `make apps-status` — check ArgoCD sync and health status for AI Applications
 - `make gateway-test` — end-to-end gateway checks (auth, team scoping, provider fallback, budget)
+- `make dns-mcp-test` — unit tests for `images/dns-mcp` against a fake Blocky API (same as CI)
 - `make guardrails-test` — offline proof that every LiteLLM guardrail fires (no cluster or keys, same as CI)
+- `make mcp-users` — provision Keycloak `homelab` realm demo users & test clients into `~/.config/secure-ai-gateway/mcp-oidc.env` (mode 600)
 - `make verify-ai-netpol` — verify 7 network isolation paths (blocked vs reachable)
 - `make traces-ui` — port-forward Arize Phoenix tracing UI to <http://localhost:6006>
 - `make gateway-ui` — port-forward LiteLLM UI to <http://localhost:4000/ui> (admin master key required)
@@ -21,12 +23,12 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 
 ## Layout
 
-- `charts/` — custom zone charts (`ai-gateway`, `ai-models`, `ai-observability`, `ai-agents`)
+- `charts/` — custom zone charts (`ai-gateway`, `ai-models`, `ai-observability`, `ai-agents`, `ai-identity`, `ai-mcp`)
 - `gitops/` — child ArgoCD Application manifests (sync-waves -1 to 1)
 - `gitops-cloud/` + `*/values-cloud.yaml` + `values/litellm-cloud.yaml` — cloud profile overlays (Anthropic, OpenAI, DeepSeek APIs; no Ollama)
-- `images/` — Dockerfiles for Ollama (`qwen2.5:1.5b`), demo agent, and MCP server
+- `images/` — Dockerfiles for Ollama (`qwen2.5:1.5b`), demo agent, MCP server, and `dns-mcp`
 - `policies/kyverno/` — AI-specific admission policies (no SA token, no provider secrets in agents)
-- `secrets/` — public sealing certificate and encrypted SealedSecrets
+- `secrets/` — public sealing certificate and encrypted SealedSecrets (`sealed/`, opt-in `sealed-identity/` and `sealed-mcp/`)
 - `values/` — upstream chart values for LiteLLM, Phoenix, Sealed Secrets
 - `mac/` & `homelab/` — Hermes family chat deployment and test scripts
 
@@ -36,6 +38,7 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - LiteLLM in `ai-gateway` acts as the single egress point, routing to external APIs (`api.anthropic.com`, `api.openai.com`) or fallback local Ollama in `ai-models`.
 - CiliumNetworkPolicy enforces FQDN-based egress filtering for LiteLLM and default-deny for all `ai-*` namespaces.
 - Every LLM invocation is logged to PostgreSQL, tracked for spend, and traced to Arize Phoenix.
+- For person-authenticated MCP access, Keycloak (`ai-identity`) issues OIDC JWTs and agentgateway (`ai-mcp`) enforces per-tool realm roles and argument guardrails in front of `dns-mcp` (separate from LiteLLM `/mcp/`).
 
 ## Gotchas
 
@@ -54,6 +57,8 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - Teams and the agent key are `teams` / `agentKey` in `charts/ai-gateway` values (ConfigMap `litellm-bootstrap-config`), not in `values/litellm-bootstrap.yaml`; a change there needs `make gateway-bootstrap` or the next LiteLLM sync.
 - Helm replaces lists wholesale: a profile overlay that sets `model_list`, `fallbacks` or `teams` must repeat every entry.
 - Model IDs must exist in the cost map bundled with the pinned LiteLLM image (`LITELLM_LOCAL_MODEL_COST_MAP=True`), or spend and budgets read zero.
+- `agentgateway` exits at startup if Keycloak JWKS cannot be fetched (fail-closed by design). Its `${PUBLIC_HOST}` placeholders are expanded at runtime from Secret `public-endpoint`; never commit a real tailnet hostname.
+- Keycloak imports the realm only when the `homelab` realm does not exist; later realm changes need `kcadm.sh` or a database reset. Seal identity secrets opt-in with `WITH_IDENTITY=1 PUBLIC_HOST=<host> make seal-secrets`.
 
 ## Related repos
 

@@ -237,6 +237,30 @@ same key-per-provider model as the other two.
   `uv pip compile --generate-hashes --universal` installed with
   `--require-hashes`, uid 65532, read-only root FS.
 
+### MCP access with OIDC identity (`ai-identity` + `ai-mcp`)
+
+- **agentgateway alongside LiteLLM, not chained.** JWT/OIDC caller
+  authentication is Enterprise in LiteLLM 1.115. agentgateway v1.8.1 (Apache 2.0)
+  provides `mcpAuthentication`, per-tool `mcpAuthorization` (hiding denied tools
+  from `tools/list`), `mcpGuardrails`, and JSON `frontendPolicies.accessLog`.
+  LiteLLM `/mcp/` continues serving machine virtual keys; neither calls the other.
+- **Fail-closed JWKS startup.** agentgateway fetches Keycloak signing keys from
+  the in-cluster `keycloak` Service (`ai-identity:8080`) and exits if they cannot
+  be fetched at startup. Existing tokens remain valid until expiry (with ~60 s
+  clock leeway).
+- **Dual argument validation and CEL `uint` check.** JSON integers arrive as
+  `uint` in agentgateway's CEL engine, so `validMinutes` accepts `int` or `uint`
+  in `1..15` with `size(a) == 1`. `dns-mcp` repeats the same check, serializes
+  writes, refuses overlapping pauses, and pins Blocky groups to `pro,supplemental`.
+- **Isolated identity store and path-restricted exposure.** Keycloak 26.8.4 uses
+  its own Postgres in `ai-identity` (separate from LiteLLM's DB). Tailscale Serve
+  exposes only `/realms/homelab` and `/resources` on port 8444 (keeping admin
+  paths at 404) and `/mcp` on port 8445; `agentgateway` disables `adminAddr` and
+  exposes only port 3000 on its Service.
+- **Separate SealedSecret directories.** `secrets/sealed-identity/` and
+  `secrets/sealed-mcp/` are synced only by the `ai-identity` (wave 0) and
+  `ai-mcp` (wave 1) Applications so clusters without them never apply those secrets.
+
 ## Phase 6: guardrails
 
 | Policy (Audit) | Rule |
@@ -267,5 +291,7 @@ change was needed (1.19.5 ships `enable-l7-proxy: true`).
 | Kyverno CLI (matches the cluster's chart 3.8.1) | v1.18.1 |
 | Python base (`python`) | 3.13.17-slim-trixie |
 | `mcp` / `openai` (PyPI) | 2.3.0 / 3.36.1 |
+| Keycloak (`quay.io/keycloak/keycloak`) | 26.8.4 |
+| agentgateway (`cr.agentgateway.dev/agentgateway`) | v1.8.1 |
 | `curlimages/curl` (netpol probes) | 8.23.0 |
 | Trivy / markdownlint-cli2 (CI) | 0.75.0 / 0.23.3 |

@@ -1,0 +1,66 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: agentgateway-config
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+data:
+  # ${PUBLIC_HOST} is expanded at startup by agentgateway from the pod env
+  # (Secret public-endpoint), keeping the real tailnet hostname out of git.
+  # agentgateway exits at startup if jwks.url cannot be fetched: this is the
+  # intended fail-closed behaviour (AC10) so it never starts without signing keys.
+  agw.yaml: |
+    config:
+      adminAddr: "off"
+      statsAddr: "0.0.0.0:{{ .Values.agentgateway.statsPort }}"
+      readinessAddr: "0.0.0.0:{{ .Values.agentgateway.readinessPort }}"
+      customFunctions: |
+        validMinutes(a) { (type(a.minutes) == int || type(a.minutes) == uint) && a.minutes >= 1 && a.minutes <= 15 && size(a) == 1 }
+      logging: {format: json}
+    frontendPolicies:
+      accessLog:
+        remove: ["mcp.session.id"]
+        add:
+          audit.username: jwt.preferred_username
+          audit.roles: jwt.realm_access.roles.filter(r, r in ["reader", "operator"])
+          audit.tool: 'mcp.tool.name in ["blocking_status", "check_domain", "pause_blocking", "resume_blocking"] ? mcp.tool.name : "unknown"'
+          audit.minutes: 'mcp.tool.name == "pause_blocking" ? (has(mcp.tool.arguments) && has(mcp.tool.arguments.minutes) && validMinutes(mcp.tool.arguments) ? string(mcp.tool.arguments.minutes) : "redacted") : null'
+          audit.decision: 'has(proxy.error) ? "refused" : "allowed"'
+          audit.reason: proxy.error.reason
+    binds:
+    - port: {{ .Values.agentgateway.port }}
+      listeners:
+      - routes:
+        - matches:
+          - path: {exact: /mcp}
+          - path: {exact: /.well-known/oauth-protected-resource/mcp}
+          policies:
+            cors:
+              allowOrigins: {{ toJson .Values.oidc.corsAllowOrigins }}
+              allowMethods: ["GET", "POST", "DELETE", "OPTIONS"]
+              allowHeaders: ["authorization", "content-type", "accept", "mcp-protocol-version", "mcp-session-id"]
+              exposeHeaders: ["Mcp-Session-Id", "WWW-Authenticate"]
+            mcpAuthentication:
+              mode: strict
+              issuer: "https://${PUBLIC_HOST}:{{ .Values.oidc.issuerPort }}/realms/{{ .Values.oidc.realm }}"
+              audiences: [{{ .Values.oidc.audience | quote }}]
+              jwks: {url: "http://{{ .Values.identity.service }}.{{ .Values.identity.namespace }}.svc.cluster.local:{{ .Values.identity.port }}/realms/{{ .Values.oidc.realm }}/protocol/openid-connect/certs"}
+              resourceMetadata:
+                resource: "https://${PUBLIC_HOST}:{{ .Values.oidc.resourcePort }}/mcp"
+                bearerMethodsSupported: [header]
+            mcpAuthorization:
+              rules:
+              - allow: 'mcp.tool.name in ["blocking_status", "check_domain"] && ("reader" in jwt.realm_access.roles || "operator" in jwt.realm_access.roles)'
+              - allow: 'mcp.tool.name in ["pause_blocking", "resume_blocking"] && "operator" in jwt.realm_access.roles'
+            mcpGuardrails:
+              processors:
+              - kind: expression
+                methods: {"tools/call": request}
+                condition: 'mcp.params.name == "pause_blocking" && !(has(mcp.params.arguments) && has(mcp.params.arguments.minutes) && validMinutes(mcp.params.arguments))'
+                reject: "minutes must be an integer from 1 to 15"
+          backends:
+          - mcp:
+              targets:
+              - name: dns
+                mcp: {host: "http://dns-mcp:{{ .Values.dnsMcp.port }}/mcp"}

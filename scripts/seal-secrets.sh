@@ -13,13 +13,29 @@
 # llm-provider-keys (re-sealed on every such run). Opt-in so a key that merely
 # happens to be in your shell is never picked up. Without it the lab runs on the
 # local model only; the cloud profile needs it.
+#
+# Optional OIDC/MCP identity secrets are also opt-in: WITH_IDENTITY=1 with
+# PUBLIC_HOST=<tailnet-host> seals ai-identity and ai-mcp secrets into
+# secrets/sealed-identity/ and secrets/sealed-mcp/ (same write_once semantics).
 set -euo pipefail
 
 CERT="${CERT:-secrets/sealing-cert.pem}"
 OUT="${OUT:-secrets/sealed}"
+OUT_IDENTITY="${OUT_IDENTITY:-${OUT%/}-identity}"
+OUT_MCP="${OUT_MCP:-${OUT%/}-mcp}"
 ROTATE="${ROTATE:-0}"
 
 [[ -f "$CERT" ]] || { echo "No sealing cert at $CERT — run 'make sealing-key' first." >&2; exit 1; }
+if [[ "${WITH_IDENTITY:-0}" == "1" ]]; then
+  if [[ -z "${PUBLIC_HOST:-}" ]]; then
+    echo "WITH_IDENTITY=1 requires PUBLIC_HOST (e.g. PUBLIC_HOST=homelab.example.test)" >&2
+    exit 1
+  fi
+  if [[ "$PUBLIC_HOST" == *"://"* || "$PUBLIC_HOST" == *"/"* || "$PUBLIC_HOST" =~ [[:space:]] ]]; then
+    echo "PUBLIC_HOST must be a bare hostname without scheme, path, or whitespace" >&2
+    exit 1
+  fi
+fi
 mkdir -p "$OUT"
 
 rand_hex() { openssl rand -hex "$1"; }
@@ -35,10 +51,11 @@ seal() {
     | kubeseal --cert "$CERT" --format yaml
 }
 
-# write_once <file> <cmd...>: run cmd into file unless it exists (and !ROTATE).
-write_once() {
-  local file="$OUT/$1"
-  shift
+# write_once_in <dir> <file> <cmd...>: run cmd into <dir>/<file> unless it exists (and !ROTATE).
+write_once_in() {
+  local dir=$1 file="$1/$2"
+  shift 2
+  mkdir -p "$dir"
   if [[ -f "$file" && "$ROTATE" != "1" ]]; then
     echo "kept    $file"
     return
@@ -46,6 +63,11 @@ write_once() {
   "$@" >"$file.tmp"
   mv "$file.tmp" "$file"
   echo "sealed  $file"
+}
+
+# write_once <file> <cmd...>: run cmd into $OUT/<file> unless it exists (and !ROTATE).
+write_once() {
+  write_once_in "$OUT" "$@"
 }
 
 # LiteLLM admin key. LiteLLM requires the sk- prefix.
@@ -82,10 +104,24 @@ phoenix() {
   seal ai-gateway phoenix-api-key "PHOENIX_API_KEY=$admin"
 }
 
+keycloak_postgres() { seal ai-identity keycloak-postgres "username=keycloak" "password=$(rand_hex 24)"; }
+keycloak_admin() { seal ai-identity keycloak-admin "username=admin" "password=$(rand_hex 24)"; }
+identity_public_endpoint() { seal ai-identity public-endpoint "host=$PUBLIC_HOST"; }
+mcp_public_endpoint() { seal ai-mcp public-endpoint "host=$PUBLIC_HOST"; }
+agentgateway_session() { seal ai-mcp agentgateway-session "SESSION_KEY=$(rand_hex 32)"; }
+
 write_once ai-gateway-litellm-masterkey.yaml masterkey
 write_once ai-gateway-litellm-postgres.yaml postgres
 write_once agent-virtual-key.yaml agent_key
 write_once phoenix-secret.yaml phoenix
+
+if [[ "${WITH_IDENTITY:-0}" == "1" ]]; then
+  write_once_in "$OUT_IDENTITY" ai-identity-keycloak-postgres.yaml keycloak_postgres
+  write_once_in "$OUT_IDENTITY" ai-identity-keycloak-admin.yaml keycloak_admin
+  write_once_in "$OUT_IDENTITY" ai-identity-public-endpoint.yaml identity_public_endpoint
+  write_once_in "$OUT_MCP" ai-mcp-public-endpoint.yaml mcp_public_endpoint
+  write_once_in "$OUT_MCP" ai-mcp-agentgateway-session.yaml agentgateway_session
+fi
 
 if [[ "${WITH_PROVIDERS:-0}" != "1" ]]; then
   echo "skipped llm-provider-keys (WITH_PROVIDERS=1 not set — local model only)"

@@ -31,8 +31,8 @@ for chart in charts/*/; do
   done
 done
 
-echo "==> kubeconform gitops/ + gitops-cloud/ + bootstrap/ + secrets/sealed/ + policies/kyverno/"
-kc gitops gitops-cloud bootstrap secrets/sealed policies/kyverno/*.yaml
+echo "==> kubeconform gitops/ + gitops-cloud/ + bootstrap/ + secrets/sealed*/ + policies/kyverno/"
+kc gitops gitops-cloud bootstrap secrets/sealed*/ policies/kyverno/*.yaml
 
 # Render vendored charts with the Application's values even in offline mode.
 # Only remote Helm and OCI sources require network access.
