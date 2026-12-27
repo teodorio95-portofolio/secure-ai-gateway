@@ -21,7 +21,8 @@ spec:
         failureAction: Audit
         message: >-
           Images in ai-* namespaces must come from ghcr.io/berriai,
-          docker.io/arizephoenix, the official postgres image, curlimages/curl
+          docker.io/arizephoenix, the official postgres image, curlimages/curl,
+          quay.io/keycloak/keycloak, cr.agentgateway.dev/agentgateway,
           localhost/secure-ai-gateway or this repo's GHCR images
           (ghcr.io/teodorio95-portofolio/secure-ai-gateway).
         foreach:
@@ -37,5 +38,9 @@ spec:
                       - "postgres:*"
                       - "docker.io/library/postgres:*"
                       - "curlimages/curl:*"
+                      - "quay.io/keycloak/keycloak:*"
+                      - "quay.io/keycloak/keycloak@sha256:*"
+                      - "cr.agentgateway.dev/agentgateway:*"
+                      - "cr.agentgateway.dev/agentgateway@sha256:*"
                       - "localhost/secure-ai-gateway/*"
                       - "ghcr.io/teodorio95-portofolio/secure-ai-gateway/*"

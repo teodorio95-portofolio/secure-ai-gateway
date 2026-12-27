@@ -26,8 +26,8 @@ HOMELAB_OLLAMA_IMAGE := localhost/secure-ai-gateway/ollama:0.40.8-$(subst :,-,$(
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
 	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
-	agent-ask verify-ai-netpol kyverno-test guardrails-test lint secrets-scan wire-lab-homelab homelab-images \
-	wire-lab-cloud wire-lab-homelab-cloud gateway-key
+	agent-ask verify-ai-netpol kyverno-test dns-mcp-test mcp-oidc-test guardrails-test lint secrets-scan wire-lab-homelab homelab-images \
+	wire-lab-cloud wire-lab-homelab-cloud gateway-key mcp-users
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -124,14 +124,23 @@ gateway-ui: ## Port-forward LiteLLM (API + admin UI) to http://localhost:4000/ui
 	@echo "    kubectl -n ai-gateway get secret litellm-masterkey -o jsonpath='{.data.masterkey}' | base64 -d"
 	kubectl -n ai-gateway port-forward svc/litellm 4000:4000
 
+mcp-oidc-test: ## Check MCP authentication, authorization and audit logs [LIVE_PAUSE=1 to test a real pause]
+	./scripts/mcp-oidc-test.sh
+
 gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) → PASS/FAIL [PROFILE=cloud]
 	./scripts/gateway-test.sh
+
+dns-mcp-test: ## Test DNS MCP tools against a fake Blocky API
+	uv run --locked --project tests/dns-mcp python -B -m pytest -p no:cacheprovider tests/dns-mcp
 
 guardrails-test: ## Test both profiles' guardrails with a local LiteLLM proxy and stub services
 	uv run --locked --project tests/guardrails python -B tests/guardrails/check.py
 
 gateway-key: ## Virtual key for an off-cluster client → ~/.config/secure-ai-gateway/<ALIAS>.env [TEAM= ALIAS= MODELS=]
 	./scripts/new-virtual-key.sh
+
+mcp-users: ## Provision Keycloak demo users & test clients → ~/.config/secure-ai-gateway/mcp-oidc.env
+	./scripts/mcp-users.sh
 
 traces-ui: ## Port-forward Arize Phoenix (traces) to http://localhost:6006
 	@echo "==> Login: admin@localhost / password:"

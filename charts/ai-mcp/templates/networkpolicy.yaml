@@ -1,0 +1,16 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default-deny posture: nothing in/out of the namespace unless explicitly
+# allowed by CiliumNetworkPolicy.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ai-mcp-default-deny-all
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+{{- end }}

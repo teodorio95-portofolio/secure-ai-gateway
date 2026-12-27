@@ -1,0 +1,64 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $ns := .Values.namespace.name }}
+# agentgateway: no in-cluster ingress (people arrive through kubectl port-forward
+# from the node). Egress only to Keycloak (JWKS) in ai-identity, dns-mcp, and DNS.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agentgateway
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: agentgateway
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.identity.namespace }}
+            app.kubernetes.io/name: {{ .Values.identity.podLabel }}
+      toPorts:
+        - ports:
+            - port: {{ .Values.identity.port | quote }}
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: dns-mcp
+      toPorts:
+        - ports:
+            - port: {{ .Values.dnsMcp.port | quote }}
+              protocol: TCP
+    {{- include "ai-mcp.dnsEgress" . | nindent 4 }}
+---
+# dns-mcp: ingress only from agentgateway on 8080; egress only to Blocky on TCP 4000 and DNS.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: dns-mcp
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: dns-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: agentgateway
+      toPorts:
+        - ports:
+            - port: {{ .Values.dnsMcp.port | quote }}
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Values.blocky.namespace }}
+            app.kubernetes.io/name: {{ .Values.blocky.podLabel }}
+      toPorts:
+        - ports:
+            - port: {{ .Values.blocky.port | quote }}
+              protocol: TCP
+    {{- include "ai-mcp.dnsEgress" . | nindent 4 }}
+{{- end }}

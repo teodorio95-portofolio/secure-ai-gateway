@@ -1,0 +1,56 @@
+namespace:
+  create: true
+  name: ai-mcp
+  podSecurity:
+    enforce: restricted
+    warn: restricted
+
+networkPolicy:
+  enabled: true
+
+oidc:
+  realm: homelab
+  audience: mcp-gateway
+  issuerPort: 8444
+  resourcePort: 8445
+  corsAllowOrigins:
+    - "http://localhost:6274"
+
+identity:
+  namespace: ai-identity
+  service: keycloak
+  podLabel: keycloak
+  port: 8080
+
+blocky:
+  namespace: dns-adblock
+  service: blocky-admin
+  podLabel: blocky
+  port: 4000
+
+agentgateway:
+  image: cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
+  port: 3000
+  statsPort: 15020
+  readinessPort: 15021
+  publicEndpointSecret: public-endpoint
+  sessionSecret: agentgateway-session
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 256Mi
+
+dnsMcp:
+  image: ghcr.io/teodorio95-portofolio/secure-ai-gateway/dns-mcp:0.1.0
+  port: 8080
+  blockyUrl: "http://blocky-admin.dns-adblock.svc.cluster.local:4000"
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi

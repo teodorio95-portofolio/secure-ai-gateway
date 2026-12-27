@@ -1,0 +1,182 @@
+{{- $ns := .Values.namespace.name }}
+{{- $agw := .Values.agentgateway }}
+{{- $dns := .Values.dnsMcp }}
+# agentgateway: OIDC-authenticated MCP front door. Exits if Keycloak JWKS
+# cannot be fetched at start (fail-closed, AC10).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentgateway
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+    app.kubernetes.io/name: agentgateway
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: agentgateway
+  template:
+    metadata:
+      labels:
+        {{- include "ai-mcp.labels" . | nindent 8 }}
+        app.kubernetes.io/name: agentgateway
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agentgateway
+          image: {{ $agw.image }}
+          args: ["-f", "/config/agw.yaml"]
+          ports:
+            - name: mcp
+              containerPort: {{ $agw.port }}
+              protocol: TCP
+            - name: stats
+              containerPort: {{ $agw.statsPort }}
+              protocol: TCP
+            - name: readiness
+              containerPort: {{ $agw.readinessPort }}
+              protocol: TCP
+          env:
+            - name: PUBLIC_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $agw.publicEndpointSecret }}
+                  key: host
+            - name: SESSION_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $agw.sessionSecret }}
+                  key: SESSION_KEY
+          readinessProbe:
+            httpGet:
+              path: /healthz/ready
+              port: {{ $agw.readinessPort }}
+            periodSeconds: 3
+          livenessProbe:
+            tcpSocket:
+              port: {{ $agw.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml $agw.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: agentgateway-config
+---
+# Expose only the MCP listener (3000); stats (15020) and readiness (15021)
+# stay off the Service.
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentgateway
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+    app.kubernetes.io/name: agentgateway
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: agentgateway
+  ports:
+    - name: mcp
+      port: {{ $agw.port }}
+      targetPort: mcp
+      protocol: TCP
+---
+# dns-mcp: stateless MCP server for Blocky. Selected by Blocky's NetworkPolicy
+# via app.kubernetes.io/name=dns-mcp in namespace ai-mcp.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dns-mcp
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+    app.kubernetes.io/name: dns-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dns-mcp
+  template:
+    metadata:
+      labels:
+        {{- include "ai-mcp.labels" . | nindent 8 }}
+        app.kubernetes.io/name: dns-mcp
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: dns-mcp
+          image: {{ $dns.image }}
+          ports:
+            - name: http
+              containerPort: {{ $dns.port }}
+              protocol: TCP
+          env:
+            - name: PORT
+              value: {{ $dns.port | quote }}
+            - name: BLOCKY_URL
+              value: {{ $dns.blockyUrl | quote }}
+          # TCP probes because /mcp requires a JSON-RPC request body.
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            {{- toYaml $dns.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dns-mcp
+  namespace: {{ $ns }}
+  labels:
+    {{- include "ai-mcp.labels" . | nindent 4 }}
+    app.kubernetes.io/name: dns-mcp
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: dns-mcp
+  ports:
+    - name: http
+      port: {{ $dns.port }}
+      targetPort: http
+      protocol: TCP
