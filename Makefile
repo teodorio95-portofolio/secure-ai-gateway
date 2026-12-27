@@ -20,8 +20,6 @@ KYVERNO       ?= kyverno
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
 	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-bootstrap gateway-restart traces-ui \
 	agent-ask verify-ai-netpol kyverno-test dns-mcp-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key mcp-users
-||||||| 232ac66
-	agent-ask verify-ai-netpol kyverno-test dns-mcp-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
