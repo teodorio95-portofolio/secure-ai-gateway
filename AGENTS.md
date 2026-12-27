@@ -11,7 +11,7 @@ Governed, observable, and network-isolated LLM platform on top of secure-k8s-lab
 - `make sealing-key-install` — load BYO sealing key from `~/.config/secure-ai-gateway/` into cluster
 - `make apps-status` — check ArgoCD sync and health status for AI Applications
 - `make gateway-test` — end-to-end gateway checks (auth, team scoping, provider fallback, budget)
-- `make gateway-scenarios` — live guardrail-bypass, rate-limit and failover scenarios, tagged for review in the LiteLLM UI (cloud profile only)
+- `make gateway-scenarios` — live guardrail-bypass, rate-limit, failover and leaked-key scenarios, tagged for review in the LiteLLM UI (cloud profile only)
 - `make dns-mcp-test` — unit tests for `images/dns-mcp` against a fake Blocky API (same as CI)
 - `make guardrails-test` — offline proof that every LiteLLM guardrail fires (no cluster or keys, same as CI)
 - `make mcp-users` — provision Keycloak `homelab` realm demo users & test clients into `~/.config/secure-ai-gateway/mcp-oidc.env` (mode 600)

@@ -105,7 +105,7 @@ mcp-oidc-test: ## Check MCP authentication, authorization and audit logs [LIVE_P
 gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) → PASS/FAIL [PROFILE=cloud]
 	./scripts/gateway-test.sh
 
-gateway-scenarios: ## Live guardrail-bypass, rate-limit and failover scenarios to review in the UI (cloud profile)
+gateway-scenarios: ## Live bypass, rate-limit, failover and leaked-key scenarios to review in the UI (cloud) [KEEP_BLOCKED=1]
 	./scripts/gateway-scenarios.sh
 
 dns-mcp-test: ## Test DNS MCP tools against a fake Blocky API

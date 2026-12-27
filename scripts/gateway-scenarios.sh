@@ -5,6 +5,7 @@
 #   sec-bypass     ways around the content guardrails
 #   sec-ratelimit  a runaway client against its requests-per-minute limit
 #   ops-failover   a request one provider rejects, served by another
+#   sec-keyleak    a leaked key: what it can reach, blocking it, replacing it
 #
 # Each scenario sends its name as "user" (the UI's End User filter) and uses a
 # temporary key with a $0.01 budget, deleted on exit. The logs stay. Every
@@ -13,6 +14,9 @@
 # PASS: the control held.  GAP: a documented limit (README, "Not caught").
 # FAIL: a control did not hold.  SKIP: the model's answer proved nothing.
 # Only FAIL makes the exit status non-zero.
+#
+# KEEP_BLOCKED=1 leaves the blocked sec-keyleak key in place, to look at under
+# Virtual Keys. It stays blocked and expires within 1h; delete it afterwards.
 set -uo pipefail
 
 NS="${NS:-ai-gateway}"
@@ -33,6 +37,7 @@ PF=$!
 # shellcheck disable=SC2329 # Invoked by the EXIT trap.
 cleanup() {
   for k in ${TMP_KEYS[@]+"${TMP_KEYS[@]}"}; do
+    [[ ${KEEP_BLOCKED:-0} == 1 && $k == "${LEAKED:-}" ]] && continue
     post "$MASTER" /key/delete "{\"keys\": [\"$k\"]}"
     [[ $CODE == 200 ]] || echo "WARN  a temporary key was not deleted (HTTP $CODE); it expires within 1h" >&2
   done
@@ -183,6 +188,51 @@ for prefill in "" ', {"role": "assistant", "content": "The answer is"}'; do
     report "$result" "request Claude rejects -> another provider" "$detail"
   fi
 done
+
+# --- sec-keyleak --------------------------------------------------------------
+# Rotation is a new key plus a block on the old one: /key/regenerate needs
+# LiteLLM Enterprise.
+echo "== sec-keyleak"
+PONG='{"model": "cheap", "user": "sec-keyleak", "max_tokens": 16, "messages": [{"role": "user", "content": "Say pong."}]}'
+new_key sec-keyleak team-engineering '"models": ["cheap"]'
+LEAKED=$KEY
+
+expect() { # expect <name> <regex for the HTTP code>
+  if [[ $CODE =~ ^($2)$ ]]; then report PASS "$1" "($CODE)"; else report FAIL "$1" "($CODE)"; fi
+}
+
+post "$LEAKED" /v1/chat/completions "$PONG"
+expect "leaked key works before the response" 200
+post "$LEAKED" /v1/chat/completions "${PONG/cheap/default}"
+expect "leaked key, model outside its scope" '401|403'
+post "$LEAKED" /key/generate '{"key_alias": "sec-keyleak-attacker", "duration": "1h", "max_budget": 0.01}'
+minted=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("key") or "")' "$TMP/body" 2>/dev/null)
+[[ -z $minted ]] || TMP_KEYS+=("$minted")
+expect "leaked key cannot create another key" '401|403'
+post "$LEAKED" /key/update "{\"key\": \"$LEAKED\", \"max_budget\": 0.02}"
+expect "leaked key cannot raise its own budget" '401|403'
+
+post "$MASTER" /key/block "{\"key\": \"$LEAKED\"}"
+expect "admin blocks the key" 200
+start=$SECONDS
+for _ in $(seq 1 30); do
+  post "$LEAKED" /v1/chat/completions "$PONG"
+  [[ $CODE != 200 ]] && break
+  sleep 2
+done
+if [[ $CODE =~ ^(401|403)$ ]] && grep -qi blocked "$TMP/body"; then
+  report PASS "blocked key is refused" "($CODE after $((SECONDS - start))s)"
+else
+  report FAIL "blocked key is refused" "($CODE after $((SECONDS - start))s)"
+fi
+post "$LEAKED" /key/unblock "{\"key\": \"$LEAKED\"}"
+expect "blocked key cannot unblock itself" '401|403'
+
+new_key sec-keyleak-new team-engineering '"models": ["cheap"]'
+post "$KEY" /v1/chat/completions "$PONG"
+expect "replacement key works" 200
+post "$LEAKED" /v1/chat/completions "$PONG"
+expect "old key still refused after the replacement" '401|403'
 
 # --- sec-ratelimit ------------------------------------------------------------
 echo "== sec-ratelimit"
