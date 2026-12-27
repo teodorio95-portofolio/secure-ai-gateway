@@ -78,3 +78,107 @@ spec:
   containers:
     - name: model
       image: docker.io/someone/llm-server:1.0
+---
+# Keycloak by tag (and tag+digest) in ai-identity: allowed.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak-tag
+  namespace: ai-identity
+spec:
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak:26.8.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak-digest
+  namespace: ai-identity
+spec:
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak-tag-digest
+  namespace: ai-identity
+spec:
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak:26.8.0@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+---
+# Lookalike and sibling repositories under quay.io/keycloak in ai-identity: rejected.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak-lookalike
+  namespace: ai-identity
+spec:
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak-evil:26.8.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: keycloak-sibling-repo
+  namespace: ai-identity
+spec:
+  containers:
+    - name: keycloak
+      image: quay.io/keycloak/keycloak-operator:26.8.0
+---
+# agentgateway by tag, digest, and tag+digest in ai-mcp: allowed.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agentgateway-tag
+  namespace: ai-mcp
+spec:
+  containers:
+    - name: agentgateway
+      image: cr.agentgateway.dev/agentgateway:v1.8.1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agentgateway-digest
+  namespace: ai-mcp
+spec:
+  containers:
+    - name: agentgateway
+      image: cr.agentgateway.dev/agentgateway@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agentgateway-tag-digest
+  namespace: ai-mcp
+spec:
+  containers:
+    - name: agentgateway
+      image: cr.agentgateway.dev/agentgateway:v1.8.1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+---
+# Lookalike and sibling repositories under cr.agentgateway.dev in ai-mcp: rejected.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agentgateway-lookalike
+  namespace: ai-mcp
+spec:
+  containers:
+    - name: agentgateway
+      image: cr.agentgateway.dev/agentgateway-evil:v1.8.1
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agentgateway-sibling-repo
+  namespace: ai-mcp
+spec:
+  containers:
+    - name: controller
+      image: cr.agentgateway.dev/controller:v1.8.1
