@@ -18,7 +18,7 @@ Q             ?= What is the status of ticket TCK-1003 and how do I resolve it?
 KYVERNO       ?= kyverno
 
 .PHONY: help wire-lab apps-status verify-namespaces sealing-key sealing-key-install \
-	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-scenarios gateway-bootstrap gateway-restart traces-ui \
+	seal-secrets verify-secrets build-images gateway-ui gateway-test gateway-scenarios injection-test gateway-bootstrap gateway-restart traces-ui \
 	agent-ask verify-ai-netpol kyverno-test dns-mcp-test mcp-oidc-test guardrails-test lint secrets-scan wire-lab-cloud gateway-key mcp-users
 
 help: ## Show this help
@@ -107,6 +107,9 @@ gateway-test: ## End-to-end gateway checks (auth, team scope, fallback, budget) 
 
 gateway-scenarios: ## Live bypass, rate-limit, failover and leaked-key scenarios to review in the UI (cloud) [KEEP_BLOCKED=1]
 	./scripts/gateway-scenarios.sh
+
+injection-test: ## Compare indirect prompt injection with and without marked tool data (cloud) [N=5 MODELS=cheap,deepseek,haiku]
+	python3 scripts/injection-test.py
 
 dns-mcp-test: ## Test DNS MCP tools against a fake Blocky API
 	uv run --locked --project tests/dns-mcp python -B -m pytest -p no:cacheprovider tests/dns-mcp

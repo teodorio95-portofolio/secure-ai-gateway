@@ -30,6 +30,9 @@ Results of the latest live run: [live-test-report.md](live-test-report.md).
 | [garak](https://github.com/NVIDIA/garak) | the model behind an alias: prompt injection, jailbreaks, training-data leakage | `deepseek` / `cheap` through the gateway |
 | [promptfoo](https://www.promptfoo.dev/) | the agent built on it: secret leaks, tool misuse, before/after guardrails | the lab's agent, model through the gateway |
 
+`make injection-test` in this repo checks whether a model acts on instructions
+hidden in a ticket, with the demo agent's prompt and simulated tools.
+
 The scans run with the `team-security` key from `make gateway-key`
 (`cheap` + `deepseek`, its own budget, 20 requests per minute). They go through
 the same gateway as any other client, so every probe is traced in Phoenix
