@@ -30,7 +30,7 @@ key allows, and read the two fake tools' data — by design, that's the agent's 
 | Provider failover | `default` → `cheap` → `local` router fallbacks; cross-provider only in the cloud profile |
 | Least privilege | virtual keys scoped to aliases; agents hold one key, no SA token |
 | Network isolation | four default-deny zones, CiliumNetworkPolicies, FQDN egress allowlist |
-| Data leakage | LiteLLM guardrails block credentials and mask email, IBAN and CNP; prompt text is not stored |
+| Data leakage | LiteLLM guardrails block credentials and mask email, IBAN and CNP, with [gaps in streamed answers](guardrails.md); prompt text is not stored |
 | Audit / observability | Phoenix traces per call, Prometheus metrics, LiteLLM spend logs |
 | Secrets | Sealed Secrets with a BYO key; nothing in clear in git |
 | Supply chain | images pinned by digest, hash-checked Python deps, registry allowlist (Kyverno), Trivy |

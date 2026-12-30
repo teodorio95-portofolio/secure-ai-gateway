@@ -100,13 +100,26 @@ To repeat it, set the answer limit to 2000 tokens (garak's
 `generator_options`, `max_tokens`) and check for empty answers before reading
 the pass rates.
 
+## Added on 2026-12-30
+
+| Checked live | Result |
+|--------------|--------|
+| MCP tools with a key that has no grant, in `team-support` and in another team | No tools listed, call denied; the agent key works |
+| Network isolation, with a check that no longer passes when its probe pod fails to start | 14 of 14 passed, twice |
+| Streamed answers in which the model builds a fake AWS key or an email address | **Partly unfiltered**: same gaps as in the [offline test](guardrails.md) |
+
+The streaming check ran twice against OpenAI and Claude models. On
+`/v1/responses` and in tool-call arguments both values reached the client; on
+`/v1/messages` only the email address did.
+
 ## What this means
 
 1. **Treat text an agent reads as untrusted.** Hidden instructions work often
    enough that the tool permissions and network rules around the agent have to
    hold on their own.
 2. **The secret filter stops accidents, not a determined sender.** Base64 is
-   enough to pass it, and the models decode Base64 readily.
+   enough to pass it, and the models decode Base64 readily. On streamed answers
+   it does not even stop every accident.
 3. **Do not rely on the LiteLLM UI alone for detection.** Refusals at
    authentication are only in the pod log.
 

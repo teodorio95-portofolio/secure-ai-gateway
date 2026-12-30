@@ -146,6 +146,76 @@ def inputs(base, stub):
     print("AC2/AC9: masks and negative cases", flush=True)
 
 
+def output_text(endpoint, events, stream):
+    if endpoint == CHAT:
+        field = "delta" if stream else "message"
+        arguments = [
+            call["function"]["arguments"]
+            for event in events for choice in event.get("choices", [])
+            for call in choice[field].get("tool_calls", [])
+        ]
+        return json.loads("".join(arguments))["text"] if arguments else ""
+    if not stream:
+        if endpoint == "messages":
+            return events[0]["content"][0]["text"]
+        return events[0]["output"][0]["content"][0]["text"]
+    if endpoint == "messages":
+        return "".join(event["delta"]["text"] for event in events
+                       if event.get("type") == "content_block_delta")
+    return "".join(event["delta"] for event in events
+                   if event.get("type") == "response.output_text.delta")
+
+
+def extended_outputs(base, stub):
+    # LiteLLM 1.115.0 forwards these streams without filtering the indicated values.
+    gaps = {
+        "messages": {"LEAKMAIL", "LEAKIBAN"},
+        "responses": {"LEAKKEY", "LEAKMAIL", "LEAKIBAN"},
+        CHAT: {"LEAKKEY", "LEAKMAIL", "LEAKIBAN"},
+    }
+    tool = {"type": "function", "function": {
+        "name": "echo", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}},
+    }}
+    for endpoint in ("messages", "responses", CHAT):
+        options = {"tools": [tool]} if endpoint == CHAT else {}
+        for stream in (False, True):
+            for marker, original in MARKERS.items():
+                case = (endpoint, stream, marker)
+                start = len(stub.emitted)
+                before = len(stub.requests)
+                response = request(base, marker, endpoint, stream=stream, **options)
+                assert len(stub.requests) == before + 1 and marker in json.dumps(stub.requests[-1]), case
+                emitted = stub.emitted[start:]
+                upstream = CHAT if endpoint == CHAT else "responses"
+                assert output_text(upstream, emitted, stream) == original, ("stub output", case)
+                if stream:
+                    assert len(emitted) > 2 and original not in json.dumps(emitted[:-1]), case
+                if stream and marker in gaps[endpoint]:
+                    assert response.status_code == 200, (case, response.status_code)
+                elif marker == "LEAKKEY":
+                    assert refused(response, "aws_access_key") and "secrets-output" in response.text, case
+                    assert original not in response.text and "AKIA" not in response.text, case
+                    continue
+                else:
+                    assert response.status_code == 200, (case, response.status_code)
+                events = [response.json()] if not stream else [
+                    json.loads(line[5:]) for line in response.text.splitlines()
+                    if line.startswith("data:") and line[5:].strip() != "[DONE]"
+                ]
+                content = output_text(endpoint, events, stream)
+                if stream and marker in gaps[endpoint]:
+                    assert content == original, ("GAP changed", case)
+                    if endpoint == "responses":
+                        completed = [event["response"] for event in events
+                                     if event.get("type") == "response.completed"]
+                        assert output_text(endpoint, completed, False) == original, case
+                    print(f"GAP: /v1/{endpoint} stream {marker} returned original", flush=True)
+                else:
+                    label = "EMAIL" if marker == "LEAKMAIL" else "IBAN"
+                    assert content == f"[{label}_REDACTED]" and original not in response.text, case
+    print("AC3: messages, responses and tool arguments (18 cases)", flush=True)
+
+
 def outputs(base):
     for stream in (False, True):
         for marker, original in MARKERS.items():
@@ -303,6 +373,7 @@ def main():
         with proxy(config, hook, env, path) as base:
             inputs(base, stub)
             outputs(base)
+            extended_outputs(base, stub)
             opt_out(base, stub)
             mcp(base, stub)
             deadline = time.monotonic() + 5
