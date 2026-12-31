@@ -38,13 +38,15 @@ EOF
     --image="$IMAGE" --labels="$labels" --overrides="$overrides" 2>/dev/null | grep -oE '[0-9]{3}' | tail -1
 }
 
-# check <description> <namespace> <labels> <url> <BLOCKED|REACHABLE> [require-status]
+# check <description> <namespace> <labels> <url> <BLOCKED|REACHABLE>
+# curl prints 000 when it cannot connect. No status at all means the probe pod
+# never ran, which is not evidence that the policy blocked anything.
 check() {
   local code got
   code=$(probe "$2" "$3" "$4")
-  if [[ -z "$code" && ${6:-} == require-status ]]; then
+  if [[ -z "$code" ]]; then
     got=ERROR
-  elif [[ -z "$code" || "$code" == 000 ]]; then
+  elif [[ "$code" == 000 ]]; then
     got=BLOCKED
   else
     got=REACHABLE
@@ -78,16 +80,15 @@ if ! mcp_namespace=$(kubectl get namespace ai-mcp --ignore-not-found -o name); t
   exit 1
 fi
 if [[ "$mcp_namespace" == namespace/ai-mcp ]]; then
-  # A failed pod launch is not evidence that the policy blocked a connection.
   PROBE="ai.role=netpol-probe"
   check "ai-mcp probe -> dns-mcp (:8080)" ai-mcp "$PROBE" \
-    http://dns-mcp.ai-mcp.svc.cluster.local:8080/mcp BLOCKED require-status
+    http://dns-mcp.ai-mcp.svc.cluster.local:8080/mcp BLOCKED
   check "ai-mcp probe -> Blocky (:4000)" ai-mcp "$PROBE" \
-    http://blocky-admin.dns-adblock.svc.cluster.local:4000/api/blocking/status BLOCKED require-status
+    http://blocky-admin.dns-adblock.svc.cluster.local:4000/api/blocking/status BLOCKED
   check "agent -> Keycloak (:8080)" ai-agents "$AGENT" \
-    http://keycloak.ai-identity.svc.cluster.local:8080/realms/homelab BLOCKED require-status
+    http://keycloak.ai-identity.svc.cluster.local:8080/realms/homelab BLOCKED
   check "agent -> agentgateway (:3000)" ai-agents "$AGENT" \
-    http://agentgateway.ai-mcp.svc.cluster.local:3000/mcp BLOCKED require-status
+    http://agentgateway.ai-mcp.svc.cluster.local:3000/mcp BLOCKED
 fi
 
 exit "$FAILED"

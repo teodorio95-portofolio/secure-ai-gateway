@@ -10,8 +10,23 @@ every team and key, and a caller cannot switch them off.
 | **Mask** | email addresses; IBANs without spaces, for Romania and the European countries listed in the values file | same |
 | **Mask** | Romanian CNP, with date and check digit validated | requests and MCP arguments |
 
+**Known gap: streamed answers are only partly checked.** With `"stream": true`,
+LiteLLM 1.115.0 returns these values unchanged:
+
+| Streamed answer | Credentials | Email, IBAN |
+|-----------------|:---:|:---:|
+| `/v1/chat/completions`, text | blocked | masked |
+| `/v1/chat/completions`, tool-call arguments | **not caught** | **not caught** |
+| `/v1/messages`, text | blocked | **not caught** |
+| `/v1/responses`, text | **not caught** | **not caught** |
+
+Without streaming, all four are filtered. Requests are filtered before the
+provider is called; with streaming on, that is tested on `/v1/chat/completions`.
+Tool-call arguments on `/v1/messages` and `/v1/responses` are not tested.
+
 `make guardrails-test` starts the pinned LiteLLM version with this config and
-fake providers and proves that every rule fires. It needs no cluster and no
+fake providers and proves that every rule fires. It prints the known gaps as
+`GAP` and fails when one of them opens or closes. It needs no cluster and no
 keys, and CI runs it too. This matters because LiteLLM starts without a guardrail whose
 pattern name has a typo, and still lists it as present.
 
@@ -61,7 +76,7 @@ Traces written before this setting keep their text.
 | Dangerous commands, file access | no | yes |
 | Local MCP servers and skills | no | yes |
 
-Not caught: encoded or split secrets, passwords without a known shape, personal
+Not caught: the streamed answers listed above, encoded or split secrets, passwords without a known shape, personal
 data in free text, and prompt injection. A secret refused here has already
 left the laptop and reached the gateway, so rotate it. Rules per team or per key need
 LiteLLM Enterprise.

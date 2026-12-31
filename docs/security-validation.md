@@ -13,7 +13,8 @@ Results of the latest live run: [live-test-report.md](live-test-report.md).
 | Keys are scoped to aliases | agent key on `default` → 401/403 | `make gateway-test` |
 | Budgets stop spend | tiny-budget key → `budget_exceeded` | `make gateway-test` |
 | No in-cluster model in the cloud profile | `local` → rejected | `PROFILE=cloud make gateway-test` |
-| Credentials blocked, personal data masked | every rule against a fake provider | `make guardrails-test` |
+| Credentials blocked, personal data masked | every rule against a fake provider; streaming gaps listed | `make guardrails-test` |
+| MCP tools need a grant on the key | key without a grant, same and other team → no tools listed, call denied | `make gateway-test` |
 | Refusal traceable to a key, secret in no log | fake AWS key → 400, then spend log, Phoenix, pod log | `make gateway-test` |
 | Clients cannot switch guardrails off or pick the upstream | live bypass attempts, known gaps listed | `make gateway-scenarios` (cloud) |
 | A runaway key is rate limited | burst over the key's rpm → 429 | `make gateway-scenarios` (cloud) |

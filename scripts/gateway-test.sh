@@ -277,4 +277,44 @@ kubectl -n "$NS" logs -l app.kubernetes.io/name=litellm,ai.role=gateway --all-co
 result=0; grep -q "aws_access_key" "$GR/pod.log" && ! grep -q "$RUN" "$GR/pod.log" || result=1
 check "pod log records the refusal, not the value" "$result" "($(wc -l <"$GR/pod.log" | tr -d ' ') lines)"
 
+# --- MCP access --------------------------------------------------------------
+# MCP access needs an explicit grant on the key, even inside a granted team.
+# mcp_result <list|call>: reads $GR/body (JSON or SSE), prints what it proves:
+# granted, denied or unclear.
+mcp_result() {
+  python3 - "$GR/body" "$1" <<'PY' 2>/dev/null || echo unclear
+import json, sys
+raw = open(sys.argv[1]).read()
+if "refunds-pending" in raw:  # the ticket's runbook: the tool ran
+    sys.exit(print("granted"))
+lines = [line[5:] for line in raw.splitlines() if line.startswith("data:")]
+body = next(d for d in map(json.loads, lines or [raw]) if "result" in d or "error" in d)
+result = body.get("result") or {}
+if sys.argv[2] == "list":
+    names = [tool["name"] for tool in result["tools"]]  # an error is no list: unclear
+    print("granted" if any("lookup_ticket" in n or "get_runbook" in n for n in names) else "denied")
+else:
+    print("denied" if "error" in body or result.get("isError") else "unclear")
+PY
+}
+
+MCP_LIST='{"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}'
+MCP_CALL='{"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "support-mcp_lookup_ticket", "arguments": {"ticket_id": "TCK-1003"}}}'
+NOGRANT=$(new_key team-support "\"models\": [\"$OPEN\"], \"max_budget\": 0.01")
+TMP_KEYS+=("$NOGRANT")
+# The granted key shows that the MCP path works. A missing or invalid key gets
+# a 401, which says nothing about grants, so only an answer with 200 counts.
+while IFS='|' read -r want key name; do
+  gpost "x-litellm-api-key: Bearer $key" /mcp/ "$MCP_LIST"
+  listed="$(mcp_result list) $CODE"
+  gpost "x-litellm-api-key: Bearer $key" /mcp/ "$MCP_CALL"
+  called="$(mcp_result call) $CODE"
+  result=0; [[ -n $key && $listed == "$want 200" && $called == "$want 200" ]] || result=1
+  check "MCP, $name -> $want" "$result" "(list: $listed, call: $called)"
+done <<KEYS
+granted|$AGENT|agent key
+denied|$NOGRANT|same team, key without grant
+denied|$GKEY|other team
+KEYS
+
 exit "$FAILED"
